@@ -279,7 +279,7 @@ Results go to `procure_to_pay_agent/evaluations/results/` (not committed).
 
 ## Tests
 
-320 tests. They run against a separate test database, so your demo data is never touched. The agent's tests use stand-in models (no key needed), with the real system and MCP server in the same process. Each test file is named after what it checks, for example `test_sign_in.py`, `test_chats.py` or `test_agent_page.py`.
+321 tests. They run against a separate test database, so your demo data is never touched. The agent's tests use stand-in models (no key needed), with the real system and MCP server in the same process. Each test file is named after what it checks, for example `test_sign_in.py`, `test_chats.py` or `test_agent_page.py`.
 
 ```bash
 docker compose run --rm procure-to-pay pytest tests/procure_to_pay -q
