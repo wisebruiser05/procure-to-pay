@@ -115,11 +115,14 @@ async def evaluate(settings: AgentSettings, connections: Connections, acting_as:
     return results
 
 
+PROVIDER_NAMES = {"groq": "Groq", "lmstudio": "LM Studio"}
+
+
 def scorecard(results: list[Result], settings: AgentSettings, when: datetime) -> str:
     passed = sum(result.passed for result in results)
     lines = [f"# Procure-to-Pay agent scorecard, {when:%d %B %Y %H:%M}", "",
              f"**{passed} of {len(results)} passed.** Thinking: {settings.text_provider} `{settings.text_model}`; "
-             f"reading pictures: LM Studio `{settings.vision_model}`.", "",
+             f"reading pictures: {PROVIDER_NAMES[settings.vision_provider]} `{settings.vision_model}`.", "",
              "| Check | Case | Result | What the agent did | Seconds | Model calls | Tokens | Run id |",
              "|---|---|---|---|---|---|---|---|"]
     for r in results:

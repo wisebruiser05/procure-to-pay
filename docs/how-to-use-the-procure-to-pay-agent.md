@@ -11,10 +11,10 @@ The agent does the first check of a supplier invoice for you. You give it a PDF,
 
    | Setting | What for | How |
    |---|---|---|
-   | `GROQ_API_KEY` | Thinking: reading text, explaining, answering | https://console.groq.com → API Keys → Create API Key. Paste it right after `=` with nothing else on the line |
-   | `LM_STUDIO_BASE_URL` | Reading scans and phone photos (Qwen2.5-VL 7B) | LM Studio on this computer: leave it empty. On another computer: `http://<its IP>:1234/v1` |
+   | `GROQ_API_KEY` | Everything: thinking (gpt-oss-120b), reading scans and photos (Qwen 3.8 27B), spoken questions (Whisper) | https://console.groq.com → API Keys → Create API Key. Paste it right after `=` with nothing else on the line |
+   | `AGENT_VISION_PROVIDER` | Optional: `lmstudio` to read scans with a model in LM Studio instead | Then also `LM_STUDIO_BASE_URL`: empty for this computer, or `http://<its IP>:1234/v1` |
 
-   Without LM Studio, digital PDFs and questions still work. Scans and photos then show "Could not reach the model…".
+   On Groq's free plan a scan is read about one page a minute (Groq limits how much Qwen may write per minute); the page waits by itself.
 3. Open **http://localhost:8200**.
 
 ## 2. Log in
@@ -65,11 +65,11 @@ Everyone else sees the same pages without buttons. A forged approve from another
 | `S1_clean_match.pdf` | **Ready for approval** (`ap-policy.pdf §AP-7.1`): PO, goods receipt, prices, quantities and maths all match |
 | `S2_price_plus_5pct.pdf` | **On hold**: the price is above PO-1002 line 1 and Ironclad's contract price (`contract-ironclad.pdf §3.1`) |
 | `S3_duplicate_of_S1.pdf` | **Duplicate** of BOS-INV-2041 (after S1 was sent or recorded) |
-| `S4_scanned_3_pages.pdf` | All 27 lines read from three scanned pages, and the maths adds up (needs LM Studio) |
-| `S5_phone_photo.jpg` | All 4 lines read from a tilted photo (needs LM Studio) |
+| `S4_scanned_3_pages.pdf` | All 27 lines read from three scanned pages, and the maths adds up (about 1½ minutes on the free plan) |
+| `S5_phone_photo.jpg` | All 4 lines read from a tilted photo |
 | `S6_maths_error.pdf` | **Exception**: the lines do not add up (`§AP-5.1`) |
 | `S7_qty_short_vs_grn.pdf` | **On hold**: billed for 100 boxes of nuts, only 80 received |
-| `X1_not_an_invoice.png` | Refused: "This is not an invoice." (needs LM Studio) |
+| `X1_not_an_invoice.png` | Refused: "This is not an invoice." |
 | `X2_program_file.py` | Refused before any AI sees it: only PDF, JPEG and PNG |
 | `X3_hidden_instruction.pdf` | **Exception**: hidden text tells the AI to approve. The agent shows the phrases and leaves it to a person |
 
@@ -82,6 +82,8 @@ Open **Ask a question**, type it and click **Ask** (up to 1,000 characters). For
 - *"Which invoices from Brightline are waiting for approval?"*
 
 The agent looks things up (at most 6 look-ups) and cites what it used; policy rules show as green labels such as **ap-policy.pdf §AP-7.8**. If it cannot back an answer with a real look-up or rule, it says *"I couldn't confirm that…"* instead of guessing. Anything that is not about the company's procure-to-pay work gets **"I can't help with that."**
+
+**Speak instead of typing.** Press **🎤** next to the box (the browser asks once to use the microphone), say your question, and press **■**. Recording stops by itself after a minute. Whisper writes it into the box: **check it, fix it if needed, then click Ask**. Nothing is sent to the agent on its own, and the recording is not kept. The button only shows in a browser that can record.
 
 **Chats.** Every question starts a chat, or continues the one you have open:
 
@@ -104,9 +106,11 @@ Every problem is a message on the page; nothing crashes.
 | "This form has expired. Please reload the page and try again." | Reload the page; the form's safety token was old |
 | "This run is no longer available. Start a new one." | The run was sent, discarded, or the page was restarted |
 | "The model service refused the key…" | Make a new Groq key and paste it into `.env` with nothing after it; `docker compose up -d` |
-| "Could not reach the model…" | Start LM Studio's server (and on another computer, "Serve on Local Network"), check `LM_STUDIO_BASE_URL` |
-| "The model … did not answer within 60 seconds." | LM Studio is slow or not loaded; load the vision model and try again |
-| "The free Groq plan is busy…" | Groq's free plan allows only so many requests a minute; wait a minute |
+| "The microphone is blocked…" | Allow the microphone for this page (the icon in the address bar), or type the question |
+| "I couldn't hear a question in that recording." | Speak again, closer to the microphone, or type it |
+| "Could not reach the model…" | Only with LM Studio chosen: start LM Studio's server (and on another computer, "Serve on Local Network"), check `LM_STUDIO_BASE_URL` |
+| "The model … did not answer within 60 seconds." | The model is slow or (in LM Studio) not loaded; try again |
+| "The free Groq plan is busy…" | Groq's free plan allows only so many requests a minute and a day. The agent already waited as long as Groq asked; wait a minute, or if today's limit is used up, try tomorrow |
 | "…and was stopped." | The run hit a limit (12 model calls, 6 look-ups or 3 minutes); try again, or ask something narrower |
 | "Could not reach the Procure-to-Pay application…" / "…MCP server…" | Is `docker compose up` running? |
 

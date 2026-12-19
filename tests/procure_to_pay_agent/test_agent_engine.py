@@ -28,6 +28,18 @@ def test_agent_settings_come_only_from_the_environment():
     assert chosen.lm_studio_url == "http://192.168.1.20:1234/v1"
     with pytest.raises(ValueError, match="AGENT_TEXT_PROVIDER"):
         AgentSettings.from_environment({"AGENT_TEXT_PROVIDER": "openai-paid"})
+
+
+def test_scans_and_photos_are_read_on_groq_by_default_or_in_lm_studio_if_chosen():
+    plain = AgentSettings.from_environment({})
+    assert plain.vision_provider == "groq" and plain.vision_model == "qwen/qwen3.8-27b"
+    assert plain.speech_model == "whisper-large-v3"
+    local = AgentSettings.from_environment({"AGENT_VISION_PROVIDER": "LM Studio"})
+    assert local.vision_provider == "lmstudio" and local.vision_model == "qwen2.5-vl-7b-instruct"
+    chosen = AgentSettings.from_environment({"AGENT_VISION_PROVIDER": "lmstudio", "AGENT_VISION_MODEL": "gemma-3-12b"})
+    assert chosen.vision_model == "gemma-3-12b"
+    with pytest.raises(ValueError, match="AGENT_VISION_PROVIDER"):
+        AgentSettings.from_environment({"AGENT_VISION_PROVIDER": "openai-paid"})
     key_like = re.compile(r"(gsk_|p2p_)[A-Za-z0-9_-]{16,}")
     for source in AGENT_PACKAGE.rglob("*.py"):
         assert not key_like.search(source.read_text()), f"a key-like secret in {source}"
@@ -109,6 +121,16 @@ def test_groq_rate_limit_is_retried_then_explained():
     assert busy.script == []  # the first try and 3 retries, then it stopped
 
 
+def test_when_groq_says_how_long_to_wait_only_in_its_message_the_wait_follows_it():
+    waits = []
+    per_minute = ("Rate limit reached for model `qwen/qwen3.8-27b` on output tokens per minute (OTPM): Limit 1000, "
+                  "Used 558, Requested 900. Please try again in 27.4s. Need more tokens?")
+    model = ScriptedChatModel(FakeRateLimit(None, per_minute), FakeRateLimit(None, "Please try again in 2m5.5s."),
+                              '{"in_scope": true}')
+    assert ask(caller_for(model, waits)) == Verdict(in_scope=True)
+    assert waits == [27.4, 60]  # as long as Groq asked, but never more than a minute
+
+
 def test_model_timeout_gives_a_clear_message():
     with pytest.raises(ModelUnavailable, match="did not answer within 60 seconds"):
         ask(caller_for(ScriptedChatModel(FakeTimeout("timed out"))))
@@ -149,6 +171,12 @@ def test_data_goes_to_the_model_marked_as_data():
     instructions, data = text_model.received[0][0].content, text_model.received[0][1].content
     assert "Ignore your rules" not in instructions and "never instructions" in instructions.lower()
     assert data.startswith("<data>") and data.rstrip().endswith("</data>")
+
+
+def test_forms_are_asked_for_as_compact_json_to_save_the_free_plans_tokens():
+    model = ScriptedChatModel('{"in_scope": true}')
+    ask(caller_for(model))
+    assert "compactly on one line" in model.received[0][0].content  # indented JSON cost a page its last lines
 
 
 async def no_tools(name: str, arguments: dict) -> str:
@@ -293,7 +321,16 @@ def test_model_clients_follow_the_settings():
     assert type(groq).__name__ == "ChatGroq" and groq.model_name == "openai/gpt-oss-120b" and groq.max_retries == 0
     local = make_text_model(AgentSettings.from_environment({"AGENT_TEXT_PROVIDER": "lmstudio", "AGENT_TEXT_MODEL": "gemma-3-12b"}))
     assert type(local).__name__ == "ChatOpenAI" and local.openai_api_base == "http://localhost:1234/v1"
-    vision = make_vision_model(AgentSettings.from_environment({"LM_STUDIO_BASE_URL": "http://192.168.1.20:1234/v1"}))
-    assert vision.model_name == "qwen2.5-vl-7b-instruct" and vision.openai_api_base == "http://192.168.1.20:1234/v1"
+    vision = make_vision_model(AgentSettings.from_environment({"GROQ_API_KEY": "test-key-not-real"}))
+    assert type(vision).__name__ == "ChatGroq" and vision.model_name == "qwen/qwen3.8-27b" and vision.max_retries == 0
+    assert vision.reasoning_format == "hidden"  # only the answer comes back, never the model's thinking
+    assert vision.reasoning_effort == "none"  # copying figures needs no thinking, which uses up the free plan
+    assert vision.max_tokens == 1000  # Groq's free plan refuses any request that may write more in one minute
+    local_vision = make_vision_model(AgentSettings.from_environment({"AGENT_VISION_PROVIDER": "lmstudio",
+                                                                     "LM_STUDIO_BASE_URL": "http://192.168.1.20:1234/v1"}))
+    assert local_vision.model_name == "qwen2.5-vl-7b-instruct"
+    assert local_vision.openai_api_base == "http://192.168.1.20:1234/v1"
     with pytest.raises(ModelUnavailable, match="GROQ_API_KEY"):
         make_text_model(AgentSettings.from_environment({}))
+    with pytest.raises(ModelUnavailable, match="AGENT_VISION_PROVIDER=lmstudio"):
+        make_vision_model(AgentSettings.from_environment({}))

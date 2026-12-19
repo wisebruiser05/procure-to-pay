@@ -96,7 +96,7 @@ Every case below is already in the data, with its full history, and needs no mod
 | **SF/26-27/0240** | Rejected by the Manager: billed to the wrong GSTIN; his note is on the case |
 | **BOS-INV-2160**, **PPT-0444**, **SCB-10518** | Waiting for the Manager: approve one live instead of S1 in step 10 |
 
-Optional, when LM Studio is running with the vision model: `S4_scanned_3_pages.pdf` (27 lines read from three scanned pages) and `S5_phone_photo.jpg` (a tilted phone photo).
+Also try `S4_scanned_3_pages.pdf` (27 lines read from three scanned pages, about 1½ minutes on Groq's free plan) and `S5_phone_photo.jpg` (a tilted phone photo). Both are read by Qwen on Groq. On **Ask**, press **🎤** and speak *"Why is GFP-INV-3301 on hold?"*: the text appears in the box to check before you click **Ask**.
 
 ## Reset after the demo
 

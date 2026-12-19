@@ -14,6 +14,7 @@ from procure_to_pay_agent.harness.mcp_connection import CompanySystem
 from procure_to_pay_agent.harness.run_limits import RunBudget
 from procure_to_pay_agent.model_clients import make_text_model, make_vision_model
 from procure_to_pay_agent.settings import AgentSettings
+from procure_to_pay_agent.speech import Transcriber, make_transcriber
 
 
 @dataclass
@@ -22,6 +23,7 @@ class Connections:
     mcp_client_factory: Callable | None = None  # None: the real network
     text_model: Callable[[AgentSettings], object] = make_text_model
     vision_model: Callable[[AgentSettings], object] = make_vision_model
+    transcriber: Callable[[AgentSettings], Transcriber] = make_transcriber  # Whisper: a spoken question to text
     lifespan: Callable[[], AbstractAsyncContextManager] | None = None  # something to start with the page
     first_wait_seconds: float = 3.0  # a run that finishes this fast is shown at once; else the page refreshes
 

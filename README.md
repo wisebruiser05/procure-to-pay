@@ -15,8 +15,8 @@ The project has three pieces:
 ```
                                      ┌──────────── 3. Agent page :8200 ───────────┐
  Person ── browser ────────────────► │ Log in · Dashboard · Invoice cases ·       │──► free models
-                                     │ Approvals · Upload · Ask · Suppliers       │    Groq: thinking
-                                     └───────┬───────────────────────────┬────────┘    LM Studio: scans, photos
+                                     │ Approvals · Upload · Ask · Suppliers       │    Groq: thinking, scans,
+                                     └───────┬───────────────────────────┬────────┘    photos, speech
                                  agents use  │ MCP key                   │ page key (approve, case history)
                                              ▼                           │
  Claude Code / VS Code / Claude Desktop ─► 2. MCP server :8100           │
@@ -250,7 +250,7 @@ Server-rendered pages at http://localhost:8200, with a sidebar:
 | **Case page** | One invoice: a step trail (received, checked, sent, decided), amount, PO, goods receipt and terms, the invoice lines, the 5 checks with their citations, ordered against received against invoiced, why it has this status, the Manager's **Approve / Reject** buttons, and the **case history** |
 | **Approvals** | Everything waiting for the Manager, with reasons and citations; the Manager decides here too (a rejection needs a reason). Below it, the latest decisions |
 | **Upload an invoice** | Analysts only. The agent's steps appear as it works, then its proposal with **Send for approval** or **Discard** |
-| **Ask a question** | Everyone. Answers come as **chats**: your saved chats on the left (newest first, private to you, kept after logging out), **+ New chat**, open any chat, delete one after a confirm step. Follow-up questions remember the last 6 messages of the chat. |
+| **Ask a question** | Everyone. Type, or press **🎤**, speak, and press **■**: Whisper writes it into the box for you to check before you click **Ask** (nothing is sent on its own; the recording is not kept). Answers come as **chats**: your saved chats on the left (newest first, private to you, kept after logging out), **+ New chat**, open any chat, delete one after a confirm step. Follow-up questions remember the last 6 messages of the chat. |
 | **Suppliers & orders** | Suppliers, purchase orders and goods receipts, with a page for each supplier (contract items and prices) and each order |
 
 ### The models (free)
@@ -258,9 +258,12 @@ Server-rendered pages at http://localhost:8200, with a sidebar:
 | What | Model | Setting |
 |---|---|---|
 | Thinking (reading text, explaining, answering) | `openai/gpt-oss-120b` on Groq's free plan | `GROQ_API_KEY` from https://console.groq.com |
-| Reading scans and phone photos | Qwen2.5-VL 7B in LM Studio | `LM_STUDIO_BASE_URL`: empty for the same computer, or `http://<its IP>:1234/v1` |
+| Reading scans and phone photos | `qwen/qwen3.8-27b` on Groq's free plan (one call per page) | The same `GROQ_API_KEY`. Or `AGENT_VISION_PROVIDER=lmstudio` for a model in LM Studio |
+| Speaking a question (🎤 on Ask) | `whisper-large-v3` on Groq's free plan | The same `GROQ_API_KEY` |
 
-Without LM Studio the agent still handles digital PDFs and questions; scans and photos then show a clear "could not reach the model" message.
+All three run on one free Groq key, so no second computer is needed. LM Studio still works for thinking or for scans if you choose it.
+
+**Groq's free-plan limits** (shown by Groq on 20 December 2026, per model): about 100 requests a day and 8,000 tokens a minute. Qwen may also write only **1,000 tokens a minute**, and one scanned page needs about 600. So a scan is read **one page a minute or so**: the agent waits as long as Groq asks (up to a minute) and goes on. A 3-page scan takes about 1½ minutes. When a daily limit is used up, the page says so; it resets the next day.
 
 ### What it does
 
@@ -289,7 +292,7 @@ Runs every test invoice and question with the **real** models, checks AC5 end to
 
 ```bash
 docker compose down -v && docker compose up -d     # fresh demo data: S1 must be new
-python -m procure_to_pay_agent.evaluations         # needs the containers, the two keys, GROQ_API_KEY and LM Studio
+python -m procure_to_pay_agent.evaluations         # needs the containers, the two keys and GROQ_API_KEY
 ```
 
 Results go to `procure_to_pay_agent/evaluations/results/` (not committed).
@@ -366,6 +369,8 @@ Ravi clicks Approve ─► page: signed in, CSRF ─► REST API with the page k
 ### Flow 3: a question in a chat
 
 ```
+(spoken? 🎤 ─► /ask/transcribe: signed in, CSRF, a real recording ≤5 MB ─► Whisper on Groq ─► text in the
+ question box; the person checks it and clicks Ask. The recording is never kept)
 Question ─► page: signed in, CSRF, not empty ─► saved in the person's own chat
   ─► scope check: ≤1,000 characters and about AP work? if not: "I can't help with that."
   ─► question agent: look-up tools only (no request tool), ≤6 look-ups, ≤12 model calls, ≤3 minutes;
@@ -394,6 +399,7 @@ Every failure becomes one sentence a person can read, never a crash or a traceba
   - 422: a rule or the input says no.
 - **Model problems:**
   - Groq busy: retried 3 times, then "wait a minute".
+  - Groq says how long to wait: the agent waits that long (at most a minute) and tries again.
   - Wrong key or LM Studio closed: says what to check.
   - An answer in the wrong shape: asked once more, then the run stops.
 - **Too long:** the run is stopped after 3 minutes.
@@ -415,13 +421,14 @@ Every refusal is also written to the audit log, in its own transaction, so it is
 | Fixed answer forms; the maths proof; status and money from code | agent | a model deciding or miscounting |
 | Least tools per agent; citation check; scope check; run limits | agent | wrong tools, made-up rules, off-topic use, runaway runs |
 | Model text escaped before it is shown | page | HTML or script injection |
+| Spoken questions: a real recording (checked by content), at most 5 MB, never kept; the text waits in the box for the person to check | page | junk uploads; anything sent without the person seeing it |
 | Keys only in `.env`; the system refuses to start without them | everywhere | secrets in git; an open system |
 
 ---
 
 ## Tests
 
-322 tests. They run against a separate test database, so your demo data is never touched. The agent's tests use stand-in models (no key needed), with the real system and MCP server in the same process. Each test file is named after what it checks, for example `test_sign_in.py`, `test_chats.py` or `test_agent_page.py`.
+332 tests. They run against a separate test database, so your demo data is never touched. The agent's tests use stand-in models (no key needed), with the real system and MCP server in the same process. Each test file is named after what it checks, for example `test_sign_in.py`, `test_chats.py` or `test_agent_page.py`.
 
 ```bash
 docker compose run --rm procure-to-pay pytest tests/procure_to_pay -q
@@ -440,7 +447,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[procure_to_pay,procure_to_pa
 |---|---|
 | `procure_to_pay/` | The system: `services/` (business rules), `rest_api/`, `audit/`, `documents/` (PDF search), `database/` (tables, three migrations), `seed_data/` (demo company) |
 | `procure_to_pay_mcp/` | The MCP server |
-| `procure_to_pay_agent/` | The agent and its page. `agents/`: Intake, Matching, Exceptions, the supervisor and the question agent. `harness/`: limits, model calls, MCP, audit steps. `guardrails/`. `reading/`: PDF text, pictures. `reasoning/`: matching rules. `prompts/`. `agent_app/`: the page. `evaluations/`: the scorecard. |
+| `procure_to_pay_agent/` | The agent and its page. `agents/`: Intake, Matching, Exceptions, the supervisor and the question agent. `harness/`: limits, model calls, MCP, audit steps. `guardrails/`. `reading/`: PDF text, pictures. `reasoning/`: matching rules. `prompts/`. `agent_app/`: the page. `speech.py`: spoken questions (Whisper). `evaluations/`: the scorecard. |
 | `fixtures/` | Test invoices for the agent (S1–S7, X1–X3) and `generate.py`, which draws them from the demo company data |
 | `data/company_documents/` | The AP policy and the supplier contracts (PDF) |
 | `docker/`, `docker-compose.yml` | The containers |
@@ -467,8 +474,9 @@ Make it once with `cp .env.example .env`, then fill it in. After changing `.env`
 | `PROCURE_TO_PAY_ACTING_AS` | The person to act for, **only** for the MCP server's stdio mode | e.g. `EMP-102`. Better kept in the MCP client's own settings |
 | `GROQ_API_KEY` | The agent's language model | Sign in at https://console.groq.com → API Keys → Create API Key |
 | `AGENT_TEXT_PROVIDER`, `AGENT_TEXT_MODEL` | Which free model thinks | Default `groq` with `openai/gpt-oss-120b`; or `lmstudio` with a model loaded there |
-| `AGENT_VISION_MODEL` | The LM Studio model that reads scans and photos | Qwen2.5-VL 7B Instruct: the exact name `lms ls` prints, e.g. `qwen2.5-vl-7b-instruct` |
-| `LM_STUDIO_BASE_URL` | Where LM Studio runs | Same computer: leave empty (localhost; Docker uses `host.docker.internal` by itself). Another computer: `http://<its IP>:1234/v1`, with "Serve on Local Network" on (`lms server start --port 1234 --bind 0.0.0.0`) |
+| `AGENT_VISION_PROVIDER`, `AGENT_VISION_MODEL` | Which free model reads scans and photos | Default `groq` with `qwen/qwen3.8-27b`; or `lmstudio` with a vision model there (default `qwen2.5-vl-7b-instruct`, the exact name `lms ls` prints) |
+| `AGENT_SPEECH_MODEL` | Turns a spoken question into text | Default `whisper-large-v3` on Groq |
+| `LM_STUDIO_BASE_URL` | Where LM Studio runs, only if a provider above is `lmstudio` | Same computer: leave empty (localhost; Docker uses `host.docker.internal` by itself). Another computer: `http://<its IP>:1234/v1`, with "Serve on Local Network" on (`lms server start --port 1234 --bind 0.0.0.0`) |
 | `AGENT_SESSION_SECRET_KEY` | Signs the agent page's cookie | Like the keys above. Empty: a new one each start, so everyone logs in again |
 
 ## Assignment checklist
@@ -489,10 +497,10 @@ Where each requirement of the Level 3 task "Accounts Payable Invoice Agent" stan
 | **RAG**: AP policy and contract terms retrieved and cited | Done; a citation check refuses invented rules | `search_documents`, `get_contract_price` |
 | **Reasoning**: tolerance rules, duplicates, line-by-line maths | Done, in code (not left to the model) | `procure_to_pay_agent/reasoning/`, `procure_to_pay/services/` |
 | **Multi-agent**: Intake, Matching, Exceptions and a supervisor | Done | `procure_to_pay_agent/agents/`, LangGraph in `run_graph.py` |
-| **Multimodal**: digital, scanned and photographed invoices, multi-page | Done (scans and photos need LM Studio) | `procure_to_pay_agent/reading/` |
+| **Multimodal**: digital, scanned and photographed invoices, multi-page; spoken questions | Done (scans and photos: Qwen on Groq; speech: Whisper on Groq) | `procure_to_pay_agent/reading/` |
 | Out-of-scope requests get "I can't help with that"; agent page with a text box | Done | http://localhost:8200 |
 | AC1 Matching invoice marked "ready for approval", citing the rule | Done | test_agent_team, scorecard |
 | AC2 Invoice 5% above the PO put on hold, quoting PO line and contract price | Done | test_agent_team, scorecard |
 | AC3 Same invoice uploaded twice flagged as duplicate | Done | test_agent_team, scorecard |
-| AC4 Scanned 3-page invoice fully extracted, line totals add up | Done (real run needs LM Studio) | test_intake_agent, scorecard |
+| AC4 Scanned 3-page invoice fully extracted, line totals add up | Done (live on 20 Dec 2026: all 27 lines, maths proof passed, with Qwen on Groq) | test_intake_agent, scorecard |
 | AC5 Approving needs the Manager role and appears in the audit log | Done | test_rest_api, test_permissions_and_approvals, test_agent_page, scorecard (3 checks) |

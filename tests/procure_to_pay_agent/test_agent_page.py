@@ -42,7 +42,7 @@ def application(company_loaded):
     return create_application()
 
 
-def agent_page(application, *text_answers, text_model=None):
+def agent_page(application, *text_answers, text_model=None, transcriber=None):
     """The agent app, wired to the in-process application and MCP server, with a scripted text model."""
     mcp_app = build_http_app(McpServerSettings.from_environment({"PROCURE_TO_PAY_API_URL": "http://procure-to-pay"}),
                              http_transport=httpx.ASGITransport(app=application))
@@ -52,7 +52,8 @@ def agent_page(application, *text_answers, text_model=None):
         mcp_client_factory=lambda headers: httpx2.AsyncClient(transport=httpx2.ASGITransport(app=mcp_app),
                                                               base_url="http://localhost:8100", headers=headers, timeout=30),
         text_model=lambda settings: text_model, vision_model=lambda settings: ScriptedChatModel(),
-        lifespan=lambda: mcp_app.router.lifespan_context(mcp_app), first_wait_seconds=30)
+        lifespan=lambda: mcp_app.router.lifespan_context(mcp_app), first_wait_seconds=30,
+        **({"transcriber": lambda settings: transcriber} if transcriber else {}))
     settings = AgentSettings.from_environment({"PROCURE_TO_PAY_API_URL": "http://procure-to-pay",
                                                "PROCURE_TO_PAY_MCP_URL": "http://localhost:8100/mcp",
                                                "PROCURE_TO_PAY_MCP_KEY": TEST_MCP_KEY,

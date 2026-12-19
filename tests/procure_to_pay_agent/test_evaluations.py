@@ -139,3 +139,4 @@ def test_each_check_fails_when_the_agent_gets_it_wrong(tmp_path):
     assert passed(world(audit_role="Analyst")) == [True, True, False]  # no Manager approval in the audit log
     text = scorecard([Result("AC1", "a", True, "ok"), Result("AC2", "b", False, "wrong")], settings, datetime(2026, 12, 19))
     assert "**1 of 2 passed.**" in text and "| AC2 | b | FAIL | wrong |" in text
+    assert f"reading pictures: Groq `{settings.vision_model}`" in text  # the scorecard names the real provider

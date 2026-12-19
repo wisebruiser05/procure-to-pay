@@ -10,6 +10,8 @@
   POST /approvals/{id}/reject        the Manager rejects, with a reason
   GET  /upload                       Analysts: upload a supplier invoice; the agents read and check it
   GET  /ask                          everyone: a new chat with the agent about invoices, orders or policy
+  POST /ask/transcribe               a spoken question (the microphone on Ask) back as text, for the person to
+                                     check and send; answers JSON. Whisper on Groq; the recording is not kept
   GET  /ask/chats/{chat_id}          one of your chats (saved, so still there after logging out); ?delete=1 asks first
   POST /ask/chats/{chat_id}/delete   deletes one of your chats
   POST /runs                         starts a run: a question (in a new chat, or a follow-up with chat_id) or an
@@ -22,7 +24,8 @@
 People log in with their username and the one demo password (PROCURE_TO_PAY_DEMO_PASSWORD); the session
 ends after 60 minutes without use. The page reaches the application with its own key (page key) and the
 agents reach the MCP server with the MCP key; both keys stay on the server, never in the browser. FastAPI
-templates, plain CSS, no JavaScript. Every form carries a CSRF token. Every problem is a readable message.
+templates, plain CSS, and no JavaScript except the microphone on Ask (static/speech.js: without it, the page
+works as before). Every form carries a CSRF token. Every problem is a readable message.
 """
 
 import asyncio
@@ -34,7 +37,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -49,6 +52,7 @@ from procure_to_pay_agent.harness.run_limits import RunBudget
 from procure_to_pay_agent.problems import AgentProblem
 from procure_to_pay_agent.run_graph import NOTHING_TO_DO
 from procure_to_pay_agent.settings import AgentSettings
+from procure_to_pay_agent.speech import MOST_AUDIO_BYTES, check_audio
 
 HERE = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=HERE / "templates")
@@ -59,6 +63,7 @@ UPLOADER_ROLE, DECIDER_ROLE = "Analyst", "Manager"
 IDLE_LIMIT_SECONDS = 60 * 60
 FORM_EXPIRED = "This form has expired. Please reload the page and try again."
 SESSION_ENDED = "Your session ended after 60 minutes without use. Please log in again."
+NOTHING_HEARD = "I couldn't hear a question in that recording. Please try again, closer to the microphone, or type it."
 ONLY_ANALYSTS_UPLOAD = "Only Analysts upload invoices. You can ask questions."
 CASE_TABS = [("", "All"), ("waiting", "Waiting"), ("on_hold", "On hold"), ("exception", "Exception"),
              ("duplicate", "Duplicate"), ("approved", "Approved"), ("rejected", "Rejected")]
@@ -381,6 +386,33 @@ def create_agent_app(settings: AgentSettings | None = None, connections: Connect
         if not signed_in(request):
             return to_login()
         return await chat_view(request, None, question=question[:LONGEST_QUESTION])
+
+    @app.post("/ask/transcribe")
+    async def transcribe(request: Request, audio: UploadFile | None = File(None), csrf: str = Form("")):
+        """A spoken question back as text. Nothing is sent to the agent: the text goes into the question box."""
+        if not (person := signed_in(request)):
+            return JSONResponse({"error": "Please log in again, then record your question."}, status_code=401)
+        if not csrf_ok(request, csrf):
+            return JSONResponse({"error": FORM_EXPIRED}, status_code=403)
+        recording = await audio.read(MOST_AUDIO_BYTES + 1) if audio else b""
+        try:
+            kind = check_audio(recording)
+        except AgentProblem as problem:
+            return JSONResponse({"error": str(problem)}, status_code=400)
+        recorder = connections.recorder(settings, person["employee_code"], new_run_id())
+        started = time.monotonic()
+        try:
+            text = " ".join((await connections.transcriber(settings)(recording, f"question.{kind}")).split())
+        except AgentProblem as problem:
+            await recorder.record("speech", "spoken question", "error", {"model": settings.speech_model,
+                                                                      "problem": str(problem)[:200]})
+            return JSONResponse({"error": str(problem)}, status_code=503)
+        await recorder.record("speech", "spoken question written out", "success" if text else "error", {
+            "model": settings.speech_model, "duration_ms": int((time.monotonic() - started) * 1000),
+            "characters": len(text)})
+        if not text:
+            return JSONResponse({"error": NOTHING_HEARD}, status_code=422)
+        return JSONResponse({"text": text[:LONGEST_QUESTION]})
 
     @app.post("/runs", response_class=HTMLResponse)
     async def start_run(request: Request, question: str = Form(""), invoice: UploadFile | None = File(None),

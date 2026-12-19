@@ -7,7 +7,10 @@
     AGENT_SESSION_SECRET_KEY   signs the agent page's session cookie     default: a new random one each start
     AGENT_TEXT_PROVIDER      groq (free plan) or lmstudio                   default groq
     AGENT_TEXT_MODEL         the thinking model                             default openai/gpt-oss-120b
-    AGENT_VISION_MODEL       the model that reads scans and photos (LM Studio)  default qwen2.5-vl-7b-instruct
+    AGENT_VISION_PROVIDER    groq (free plan) or lmstudio, for scans and photos  default groq
+    AGENT_VISION_MODEL       the model that reads scans and photos      default qwen/qwen3.8-27b on Groq,
+                                                                       qwen2.5-vl-7b-instruct in LM Studio
+    AGENT_SPEECH_MODEL       turns a spoken question into text (Groq)       default whisper-large-v3
     GROQ_API_KEY             the free Groq key (console.groq.com)           no default
     LM_STUDIO_BASE_URL       LM Studio's address                             default http://localhost:1234/v1
     AGENT_RUNS_IN_DOCKER     set by docker-compose.yml. Inside a container "localhost" is the container
@@ -23,6 +26,7 @@ from dataclasses import dataclass, field
 from procure_to_pay_agent.harness.run_limits import RunLimits
 
 TEXT_PROVIDERS = ("groq", "lmstudio")
+VISION_PROVIDERS = {"groq": "qwen/qwen3.8-27b", "lmstudio": "qwen2.5-vl-7b-instruct"}  # each with its own default
 THIS_MACHINE = re.compile(r"^(https?://)(localhost|127\.0\.0\.1)(?=[:/]|$)")
 
 
@@ -32,7 +36,9 @@ class AgentSettings:
     mcp_url: str = "http://localhost:8100/mcp"
     text_provider: str = "groq"
     text_model: str = "openai/gpt-oss-120b"
-    vision_model: str = "qwen2.5-vl-7b-instruct"
+    vision_provider: str = "groq"
+    vision_model: str = VISION_PROVIDERS["groq"]
+    speech_model: str = "whisper-large-v3"
     groq_api_key: str | None = None
     mcp_key: str | None = None
     page_key: str | None = None
@@ -52,6 +58,9 @@ class AgentSettings:
         provider = (value("AGENT_TEXT_PROVIDER") or defaults.text_provider).lower().replace(" ", "")
         if provider not in TEXT_PROVIDERS:
             raise ValueError(f"AGENT_TEXT_PROVIDER must be one of: {', '.join(TEXT_PROVIDERS)} (both are free).")
+        vision_provider = (value("AGENT_VISION_PROVIDER") or defaults.vision_provider).lower().replace(" ", "")
+        if vision_provider not in VISION_PROVIDERS:
+            raise ValueError(f"AGENT_VISION_PROVIDER must be one of: {', '.join(VISION_PROVIDERS)} (both are free).")
         lm_studio_url = (value("LM_STUDIO_BASE_URL") or defaults.lm_studio_url).rstrip("/")
         if value("AGENT_RUNS_IN_DOCKER"):
             lm_studio_url = THIS_MACHINE.sub(r"\1host.docker.internal", lm_studio_url)
@@ -60,7 +69,9 @@ class AgentSettings:
             mcp_url=(value("PROCURE_TO_PAY_MCP_URL") or defaults.mcp_url).rstrip("/"),
             text_provider=provider,
             text_model=value("AGENT_TEXT_MODEL") or defaults.text_model,
-            vision_model=value("AGENT_VISION_MODEL") or defaults.vision_model,
+            vision_provider=vision_provider,
+            vision_model=value("AGENT_VISION_MODEL") or VISION_PROVIDERS[vision_provider],
+            speech_model=value("AGENT_SPEECH_MODEL") or defaults.speech_model,
             groq_api_key=value("GROQ_API_KEY"),
             mcp_key=value("PROCURE_TO_PAY_MCP_KEY"),
             page_key=value("PROCURE_TO_PAY_PAGE_KEY"),

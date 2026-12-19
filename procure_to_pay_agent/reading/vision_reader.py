@@ -1,4 +1,4 @@
-"""vision_reader.py - reads scans and photos with the vision model in LM Studio: one call per page
+"""vision_reader.py - reads scans and photos with the vision model (Qwen on Groq, or one in LM Studio): one call per page
 (a 7B model reads one page well, and a 3-page invoice stays within the run's model calls), then
 the pages are joined into one reading."""
 

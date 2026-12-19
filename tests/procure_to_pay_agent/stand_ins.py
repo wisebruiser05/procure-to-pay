@@ -8,8 +8,8 @@ class FakeRateLimit(Exception):
 
     status_code = 429
 
-    def __init__(self, retry_after: str | None = "1"):
-        super().__init__("Error code: 429 - rate limit reached")
+    def __init__(self, retry_after: str | None = "1", message: str = "Error code: 429 - rate limit reached"):
+        super().__init__(message)
         self.response = type("Response", (), {"headers": {"retry-after": retry_after} if retry_after else {}})()
 
 

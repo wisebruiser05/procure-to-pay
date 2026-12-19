@@ -1,7 +1,7 @@
 """intake.py - Intake, the reading agent: an uploaded file -> one checked invoice.
 
   digital PDF    its text layer goes to the text model (Groq, or LM Studio)
-  scan or photo  one picture per page goes to the vision model (LM Studio), and the pages are joined
+  scan or photo  one picture per page goes to the vision model (Qwen on Groq, or LM Studio), and the pages are joined
   then           the maths proof (AC4): every line = quantity x unit price, lines add up to the subtotal,
                  subtotal + GST = total, to the paisa, and the key details are present. If it fails, the
                  invoice is read once more, with the problem named. If it still fails, the failure is kept

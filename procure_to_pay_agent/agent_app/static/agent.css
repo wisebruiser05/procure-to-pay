@@ -193,6 +193,14 @@ input:focus, textarea:focus, select:focus { outline: 2px solid rgba(15,157,138,.
 .message-body .steps { margin: 0; }
 .ask-box { display: flex; gap: 10px; align-items: flex-end; border-top: 1px solid var(--line); padding-top: 14px; }
 .ask-box textarea { flex: 1; resize: vertical; font-size: 15px; }
+/* The microphone (static/speech.js): shown only when the browser can record; red while listening */
+.ask-box .mic { font-size: 18px; line-height: 1; padding: 9px 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.ask-box .mic:hover { border-color: var(--teal); }
+.ask-box .mic.recording { background: var(--red-bg); border-color: var(--red); color: var(--red); animation: listening 1.2s ease-in-out infinite; }
+.ask-box .mic:disabled { opacity: .5; cursor: wait; }
+@keyframes listening { 50% { box-shadow: 0 0 0 5px rgba(180, 35, 24, .15); } }
+.speech-status { min-height: 1.5em; margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.speech-status.problem { color: var(--red); }
 .suggestions { padding-left: 18px; line-height: 1.9; }
 .confirm { background: var(--red-bg); border: 1px solid #f6c9c5; border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
 .confirm p { margin: 0 0 10px; }
