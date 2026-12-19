@@ -9,6 +9,7 @@ Settings (environment variables):
   PROCURE_TO_PAY_API_URL             where the Procure-to-Pay system answers (default http://localhost:8000)
   PROCURE_TO_PAY_MCP_KEY             stdio only: the MCP server's key (the same one as in .env)
   PROCURE_TO_PAY_ACTING_AS           stdio only: the person to act for, e.g. EMP-102 (an Analyst)
+  PROCURE_TO_PAY_AGENT_NAME          stdio only: the tool's name for the case history, e.g. claude-desktop
   PROCURE_TO_PAY_MCP_PORT            HTTP port (default 8100)
   PROCURE_TO_PAY_MCP_ALLOWED_HOSTS   extra Host names allowed to reach the HTTP server, comma separated
 """
@@ -41,6 +42,7 @@ class McpServerSettings:
     api_url: str
     stdio_key: str | None
     stdio_acting_as: str | None
+    stdio_agent_name: str | None
     port: int
     allowed_hosts: list[str]
 
@@ -51,6 +53,7 @@ class McpServerSettings:
         return cls(api_url=environment.get("PROCURE_TO_PAY_API_URL", "http://localhost:8000").rstrip("/"),
                    stdio_key=environment.get("PROCURE_TO_PAY_MCP_KEY") or None,
                    stdio_acting_as=environment.get("PROCURE_TO_PAY_ACTING_AS") or None,
+                   stdio_agent_name=environment.get("PROCURE_TO_PAY_AGENT_NAME") or None,
                    port=int(environment.get("PROCURE_TO_PAY_MCP_PORT", "8100")),
                    allowed_hosts=ALWAYS_ALLOWED_HOSTS + extra_hosts)
 
@@ -87,7 +90,8 @@ def main(arguments: list[str] | None = None) -> None:
             logging.warning("Set PROCURE_TO_PAY_MCP_KEY and PROCURE_TO_PAY_ACTING_AS (e.g. EMP-102): "
                             "without them the system refuses every call.")
         build_mcp_server(api_base_url=settings.api_url, stdio_key=settings.stdio_key,
-                         stdio_acting_as=settings.stdio_acting_as).run("stdio")
+                         stdio_acting_as=settings.stdio_acting_as,
+                         stdio_agent_name=settings.stdio_agent_name).run("stdio")
         return
     logging.info("Procure-to-Pay MCP server: http://0.0.0.0:%s/mcp, using the system at %s",
                  settings.port, settings.api_url)

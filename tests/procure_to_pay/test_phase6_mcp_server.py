@@ -224,6 +224,23 @@ def test_over_stdio_the_key_and_person_come_from_the_settings():
                                                                  "X-Channel": "mcp", "X-Acting-As": "EMP-101"}
 
 
+def test_over_stdio_the_settings_name_the_tool_so_a_request_says_where_it_came_from(system):
+    """Claude Desktop starts the server itself (stdio) and cannot send headers: PROCURE_TO_PAY_AGENT_NAME
+    names it, so its requests show 'through Claude Desktop' on the agent page."""
+    assert headers_for_system(None, "k", "EMP-101", "claude-desktop")["X-Agent-Name"] == "claude-desktop"
+
+    async def go():
+        server = build_mcp_server(api_base_url="http://procure-to-pay", stdio_key=TEST_MCP_KEY,
+                                  stdio_acting_as=PROCUREMENT, stdio_agent_name="claude-desktop", http_transport=system)
+        async with Client(server) as client:
+            result = await client.call_tool("request_purchase_order_status", {
+                "po_number": "PO-1010", "new_status": "cancelled", "reason": "Asked from Claude Desktop."})
+        return json.loads(result.content[0].text)
+
+    asked = anyio.run(go)
+    assert asked["agent_name"] == "claude-desktop" and asked["requested_via"] == "mcp"
+
+
 def test_even_the_page_key_cannot_approve_through_the_mcp_server(system):
     """With no approve tool, a leaked page key used through MCP still cannot approve anything."""
     async def go():
@@ -303,10 +320,10 @@ def test_settings_come_from_the_environment():
 
     settings = McpServerSettings.from_environment({
         "PROCURE_TO_PAY_API_URL": "http://procure-to-pay:8000/", "PROCURE_TO_PAY_MCP_KEY": "k-x",
-        "PROCURE_TO_PAY_ACTING_AS": "EMP-101",
+        "PROCURE_TO_PAY_ACTING_AS": "EMP-101", "PROCURE_TO_PAY_AGENT_NAME": "claude-desktop",
         "PROCURE_TO_PAY_MCP_PORT": "9100", "PROCURE_TO_PAY_MCP_ALLOWED_HOSTS": "mcp.acme.example"})
     assert settings.api_url == "http://procure-to-pay:8000" and settings.stdio_key == "k-x"
-    assert settings.stdio_acting_as == "EMP-101"
+    assert settings.stdio_acting_as == "EMP-101" and settings.stdio_agent_name == "claude-desktop"
     assert settings.port == 9100 and "mcp.acme.example" in settings.allowed_hosts
     assert "procure-to-pay-mcp:*" in settings.allowed_hosts and "localhost:*" in settings.allowed_hosts
     default = McpServerSettings.from_environment({})

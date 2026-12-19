@@ -43,15 +43,18 @@ def answer(text: str, is_error: bool = False) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=text)], is_error=is_error)
 
 
-def headers_for_system(incoming, stdio_key: str | None = None, stdio_acting_as: str | None = None) -> dict[str, str]:
-    """What to send to the system: the key and the person from the caller (HTTP) or from the
-    settings (stdio), and which program is calling. The channel is mcp, or agent for our own agents."""
+def headers_for_system(incoming, stdio_key: str | None = None, stdio_acting_as: str | None = None,
+                       stdio_agent_name: str | None = None) -> dict[str, str]:
+    """What to send to the system: the key, the person and the tool's name from the caller (HTTP) or
+    from the settings (stdio), and which program is calling. The channel is mcp, or agent for our own agents."""
     received = {name.lower(): value for name, value in (incoming or {}).items()}
     key = received.get("authorization") or (f"Bearer {stdio_key}" if stdio_key else "")
     channel = "agent" if received.get("x-channel", "").strip().lower() == "agent" else "mcp"
     sent = {"Authorization": key, "X-Channel": channel}
     if stdio_acting_as:
         sent["X-Acting-As"] = stdio_acting_as
+    if stdio_agent_name:
+        sent["X-Agent-Name"] = stdio_agent_name
     sent.update({proper: received[name] for name, proper in FORWARDED.items() if received.get(name)})
     return sent
 
@@ -66,14 +69,15 @@ def without_empty(values: dict) -> dict:
 
 
 def build_mcp_server(api_base_url: str, stdio_key: str | None = None, stdio_acting_as: str | None = None,
-                     http_transport: httpx.AsyncBaseTransport | None = None) -> MCPServer:
+                     stdio_agent_name: str | None = None, http_transport: httpx.AsyncBaseTransport | None = None) -> MCPServer:
     server = MCPServer(name="procure-to-pay", title="Procure-to-Pay", instructions=INSTRUCTIONS)
 
     async def api(ctx: Context, method: str, path: str, params: dict | None = None, body: Any = None) -> CallToolResult:
         try:
             async with httpx.AsyncClient(base_url=api_base_url, transport=http_transport, timeout=10) as client:
                 response = await client.request(method, f"/api/v1{path}", params=without_empty(params or {}),
-                                                json=body, headers=headers_for_system(ctx.headers, stdio_key, stdio_acting_as))
+                                                json=body, headers=headers_for_system(ctx.headers, stdio_key, stdio_acting_as,
+                                                                           stdio_agent_name))
         except httpx.HTTPError as problem:
             return answer(f"ERROR: The Procure-to-Pay system could not be reached ({type(problem).__name__}). "
                           "Try again in a minute; if it keeps failing, check that the system is running.", is_error=True)

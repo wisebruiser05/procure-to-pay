@@ -159,18 +159,23 @@ Then, in Claude Code, check with `/mcp` that it is connected, and ask for exampl
 
 To work as someone else, change `X-Acting-As` in the file (for example `EMP-101` for Procurement) and click **Restart**. To enter a new key, run **MCP: Reset Cached Inputs** from the Command Palette. Requests made this way show in Approvals and in the invoice's history as *"…through VS Code"*.
 
-**Claude Desktop** (stdio, via Docker). Keep `docker compose up` running, then add this to `claude_desktop_config.json` and restart Claude Desktop:
+**Claude Desktop** (stdio, via Docker). Claude Desktop starts the MCP server itself, in a container on the same Docker network. Keep `docker compose up` running, then:
+
+1. Open Claude Desktop's settings file: **Settings → Developer → Edit Config** (on a Mac it is `~/Library/Application Support/Claude/claude_desktop_config.json`).
+2. Add `procure-to-pay` inside `"mcpServers"` (keep any servers already there), and put the MCP key from `.env` in place of the placeholder.
+3. Quit Claude Desktop completely (Cmd+Q) and open it again. Under **Search and tools** you should see `procure-to-pay` with 19 tools.
 
 ```json
 {
   "mcpServers": {
     "procure-to-pay": {
-      "command": "docker",
+      "command": "/usr/local/bin/docker",
       "args": ["run", "-i", "--rm", "--network", "procure-to-pay_default",
                "-e", "PROCURE_TO_PAY_API_URL=http://procure-to-pay:8000",
-               "-e", "PROCURE_TO_PAY_MCP_KEY", "-e", "PROCURE_TO_PAY_ACTING_AS",
+               "-e", "PROCURE_TO_PAY_MCP_KEY", "-e", "PROCURE_TO_PAY_ACTING_AS", "-e", "PROCURE_TO_PAY_AGENT_NAME",
                "procure-to-pay-mcp", "--stdio"],
-      "env": { "PROCURE_TO_PAY_MCP_KEY": "<the value from your .env>", "PROCURE_TO_PAY_ACTING_AS": "EMP-102" }
+      "env": { "PROCURE_TO_PAY_MCP_KEY": "<the value from your .env>", "PROCURE_TO_PAY_ACTING_AS": "EMP-102",
+               "PROCURE_TO_PAY_AGENT_NAME": "claude-desktop" }
     }
   }
 }
@@ -184,6 +189,8 @@ To work as someone else, change `X-Acting-As` in the file (for example `EMP-101`
 | `X-Acting-As: EMP-102` | **Required.** The person to act for. Their role decides what is allowed: EMP-101 Procurement, EMP-102/103 Analyst, EMP-104 Manager. |
 | `X-Agent-Name` | Optional. Which program is calling, shown in the audit log (e.g. `claude-code`). |
 | `X-Run-Id` | Optional. Groups all calls of one agent run in the audit log. |
+
+The key stays in Claude Desktop's own settings file on your computer, never in the repository. `/usr/local/bin/docker` is Docker Desktop's usual place on a Mac (`which docker` shows yours); Claude Desktop needs the full path. `PROCURE_TO_PAY_AGENT_NAME` makes its requests read *"…through Claude Desktop"* in Approvals and the case history.
 
 To work as another role, connect a second time with another `X-Acting-As`.
 
