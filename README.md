@@ -52,9 +52,26 @@ The first start loads the demo company and indexes the PDFs, so it takes a minut
 
 | Command | What it does |
 |---|---|
-| `docker compose up --build` | Starts the database, the system, the MCP server and the agent page |
+| `docker compose up --build` | Starts the database, the database viewer, the system, the MCP server and the agent page |
 | `docker compose down` | Stops everything. Your data stays. |
 | `docker compose down -v` | Stops everything and **deletes** the data. The next start loads a fresh demo company. |
+
+### Look at the database in your browser
+
+The **database viewer** (Adminer) starts with everything else. Open **http://localhost:8080**. It answers only on this computer, never to other machines on your network.
+
+| Field | Fill in |
+|---|---|
+| System | **PostgreSQL** (it starts on MySQL) |
+| Server | `database` |
+| Username / Password | `PROCURE_TO_PAY_DATABASE_USER` and `PROCURE_TO_PAY_DATABASE_PASSWORD` from your `.env` |
+| Database | `procure_to_pay` |
+
+Click a table on the left, for example `invoices`, `change_requests` or `audit_events`, or write your own query under **SQL command**. Filter `audit_events` by `target_reference` (for example `BOS-INV-2041`) to read one invoice's whole story.
+
+**Use it to look, not to change.** Editing rows here skips the approval and permission rules. The audit log refuses changes anyway: a database trigger blocks every edit and delete.
+
+The same from a terminal: `docker compose exec database sh -c 'psql -U "$POSTGRES_USER" -d procure_to_pay'`.
 
 ---
 
@@ -404,7 +421,7 @@ Every refusal is also written to the audit log, in its own transaction, so it is
 
 ## Tests
 
-321 tests. They run against a separate test database, so your demo data is never touched. The agent's tests use stand-in models (no key needed), with the real system and MCP server in the same process. Each test file is named after what it checks, for example `test_sign_in.py`, `test_chats.py` or `test_agent_page.py`.
+322 tests. They run against a separate test database, so your demo data is never touched. The agent's tests use stand-in models (no key needed), with the real system and MCP server in the same process. Each test file is named after what it checks, for example `test_sign_in.py`, `test_chats.py` or `test_agent_page.py`.
 
 ```bash
 docker compose run --rm procure-to-pay pytest tests/procure_to_pay -q

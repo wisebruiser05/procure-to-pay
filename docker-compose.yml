@@ -1,6 +1,7 @@
 # docker-compose.yml - starts everything (company system, MCP server, agent) with one command:  docker compose up
 #
 #   database            Postgres 17 with the pgvector extension (stores the system's data and document embeddings)
+#   database-viewer     Adminer, to look at the database in a browser: http://localhost:8080 (this computer only)
 #   procure-to-pay      the mock company system (synthetic data): REST API on http://localhost:8000/api/v1, no screens
 #   procure-to-pay-mcp  its MCP server on http://localhost:8100/mcp, for Claude Code, VS Code and our agents
 #   procure-to-pay-agent  the agent page on http://localhost:8200 - the only screen people use (free models:
@@ -32,6 +33,23 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+
+  database-viewer:
+    # Adminer: look at the tables in a browser. Log in with System "PostgreSQL", Server "database", and the
+    # database user and password from .env. For looking only: changing rows here skips the approval rules.
+    image: adminer:6.3.2
+    environment:
+      ADMINER_DEFAULT_SERVER: database
+    ports:
+      - "127.0.0.1:8080:8080"   # only this computer, never other machines on the network
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://localhost:8080') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   procure-to-pay:
     image: procure-to-pay

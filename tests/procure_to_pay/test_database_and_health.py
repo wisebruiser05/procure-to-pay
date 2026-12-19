@@ -1,7 +1,10 @@
 """The foundation: the database is built by the migrations, the audit log cannot be rewritten,
 and the system answers its health check."""
 
+from pathlib import Path
+
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import DBAPIError
@@ -65,3 +68,13 @@ def test_only_the_slim_tables_and_columns_exist():
         {column["name"] for column in database.get_columns("suppliers")}
     with database_session() as session:
         assert session.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+
+
+def test_the_database_viewer_starts_with_the_database_and_answers_only_on_this_computer():
+    services = yaml.safe_load((Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text())["services"]
+    viewer = services["database-viewer"]
+    assert viewer["image"] == "adminer:6.3.2"  # a fixed version, not whatever "latest" is today
+    assert viewer["ports"] == ["127.0.0.1:8080:8080"]  # never reachable from other computers
+    assert viewer["environment"]["ADMINER_DEFAULT_SERVER"] == "database"
+    assert viewer["depends_on"]["database"]["condition"] == "service_healthy"
+    assert "healthcheck" in viewer
