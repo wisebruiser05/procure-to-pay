@@ -1,6 +1,6 @@
 """change_requests.py - the approvals engine. Every change to the system's records goes through here.
 
-  submit_request   an Analyst ASKS for a change (through the MCP server, often via the agent).
+  submit_request   Procurement or an Analyst ASKS for a change (through the MCP server, often via the agent).
                    It is checked and stored as PENDING. Nothing in the records changes yet.
   decide_request   a Manager on the agent page APPROVES (the change is checked again and made) or
                    REJECTS it (nothing is changed). Never the person who asked.

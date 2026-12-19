@@ -314,7 +314,7 @@ class InvoiceLine(Base):
 
 
 class ChangeRequest(Base):
-    """Every change to the system waits here until a second person approves or rejects it."""
+    """Every change to the system waits here until the Manager approves or rejects it."""
 
     __tablename__ = "change_requests"
 

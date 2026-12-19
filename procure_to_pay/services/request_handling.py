@@ -5,7 +5,7 @@ written next to its records in suppliers.py, purchase_orders.py, goods_receipts.
 
   prepare_...  when someone ASKS: check the request makes sense and is allowed by policy, and
                describe it (a one-line summary, what it changes, what it replaces). Nothing changes yet.
-  apply_...    when a second person APPROVES: check again (things may have changed while it waited),
+  apply_...    when the Manager APPROVES: check again (things may have changed while it waited),
                then make the change and say what was done.
 """
 

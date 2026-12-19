@@ -1,7 +1,8 @@
 """write_company_documents.py - print the company's documents as real-looking PDF files.
 
-  Policies   (4)  written as text in seed_data/document_sources/*.md, printed with the company letterhead,
-                  a document control table, revision history, contents, numbered rules and an approval block.
+  Policy     (1)  the AP policy, written as text in seed_data/document_sources/ap-policy.md, printed with
+                  the company letterhead, a document control table, revision history, contents, numbered
+                  rules and an approval block.
   Contracts  (7)  one supply agreement per supplier, built from company_data.py, so the agreed prices
                   in the contract are exactly the prices on the purchase orders and test invoices.
 

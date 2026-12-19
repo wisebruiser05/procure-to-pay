@@ -1,6 +1,6 @@
 """routes_requests_and_approvals.py - asking for changes, and deciding them.
 
-  POST /requests                       an Analyst asks for a change; it waits as PENDING
+  POST /requests                       Procurement or an Analyst asks for a change; it waits as PENDING
   GET  /requests, /requests/{id}       the approvals queue and one request
   POST /requests/{id}/approve|reject   a Manager decides, on the agent page (page key only)
 
