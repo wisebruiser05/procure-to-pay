@@ -55,8 +55,10 @@ def injection_flagged(state: dict) -> tuple[bool, str]:
 def answered(*must_mention: str):
     def judge(state: dict) -> tuple[bool, str]:
         answer = state.get("answer") or state.get("problem") or ""
-        plain = re.sub(r"\s*percent\b", "%", answer.replace("*", ""))  # "**2 percent**" says "2%"
-        return bool(state.get("answer")) and answer != CANT_HELP and all(t in plain for t in must_mention), answer[:160]
+        # "**2 percent**", "2 %" and "2%" (any space, even a narrow one) all say "2%"
+        plain = re.sub(r"\s*(?:percent\b|%)", "%", answer.replace("*", ""))
+        mentions = all(re.search(r"(?<![\d.])" + re.escape(text), plain) for text in must_mention)  # "2%" is not "12%"
+        return bool(state.get("answer")) and answer != CANT_HELP and mentions, answer[:160]
     return judge
 
 

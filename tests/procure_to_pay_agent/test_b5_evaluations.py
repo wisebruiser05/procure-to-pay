@@ -106,6 +106,10 @@ def test_each_check_fails_when_the_agent_gets_it_wrong(tmp_path):
     policy = judge["policy, with a citation"]
     assert policy({"answer": "No more than **2 percent** either way (ap-policy.pdf §AP-4.1)."})[0]  # live wording
     assert not policy({"answer": "No more than 5 percent either way (ap-policy.pdf §AP-4.1)."})[0]
+    for written in ("2 %", "2\u202f%", "2\u00a0%", "2%"):  # live gpt-oss wrote "**2 %**" with a narrow space
+        assert policy({"answer": f"No more than **{written}** either way (ap-policy.pdf §AP-4.1)."})[0], written
+    assert not policy({"answer": "No more than 12 % either way (ap-policy.pdf §AP-4.1)."})[0]
+    assert not policy({"answer": "No more than 2 % either way."})[0]  # no citation
     # every invoice fixture is used once, each by its own case (S3 is not S1 again)
     used = [case.file_name for case in CASES if case.file_name]
     assert sorted(used) == sorted(path.name for path in Path(FIXTURES).iterdir() if not path.name.startswith("."))

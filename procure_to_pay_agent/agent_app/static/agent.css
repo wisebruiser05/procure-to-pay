@@ -46,3 +46,6 @@ h2 { font-size: 17px; margin-top: 0; }
 .filter { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; } .filter label { width: 100%; } .filter input { width: 320px; }
 .audit td { font-size: 13px; vertical-align: top; } .audit .refused td, .audit .error td { color: var(--red); }
 .pages { display: flex; gap: 16px; justify-content: flex-end; }
+
+/* the audit log: keep the time and the person on one line */
+table.audit td:nth-child(1), table.audit td:nth-child(2) { white-space: nowrap; }

@@ -1,12 +1,15 @@
 # docker-compose.yml - starts everything (company system, MCP server, agent) with one command:  docker compose up
 #
 #   database            Postgres 17 with the pgvector extension (stores the system's data and document embeddings)
-#   procure-to-pay      the Procure-to-Pay system: web screens on http://localhost:8000, REST API under /api/v1
+#   procure-to-pay      the mock company system (synthetic data): REST API on http://localhost:8000/api/v1, no screens
 #   procure-to-pay-mcp  its MCP server on http://localhost:8100/mcp, for Claude Code, VS Code and our agents
-#   procure-to-pay-agent  the agent page on http://localhost:8200 (free models: Groq, LM Studio)
+#   procure-to-pay-agent  the agent page on http://localhost:8200 - the only screen people use (free models:
+#                         Groq, LM Studio): Acting as, Ask & upload, Approvals, Audit log
 #
-# Settings come from the .env file next to this one (copy .env.example to .env). Every setting has a
-# safe default, so the system also starts without a .env file.
+# Settings come from the .env file next to this one (copy .env.example to .env). Two keys are required:
+#   PROCURE_TO_PAY_MCP_KEY   the MCP server's key (look up and ask) - given to the agent; MCP clients send it
+#   PROCURE_TO_PAY_PAGE_KEY  the agent page's key (approve, audit log) - given to the agent page only
+# Without them "docker compose up" stops at once with a message; everything else has a safe default.
 
 name: procure-to-pay
 
@@ -36,8 +39,8 @@ services:
     environment:
       PROCURE_TO_PAY_DATABASE_URL: postgresql+psycopg://${PROCURE_TO_PAY_DATABASE_USER:-procure_to_pay}:${PROCURE_TO_PAY_DATABASE_PASSWORD:-procure_to_pay}@database:5432/procure_to_pay
       PROCURE_TO_PAY_TEST_DATABASE_URL: postgresql+psycopg://${PROCURE_TO_PAY_DATABASE_USER:-procure_to_pay}:${PROCURE_TO_PAY_DATABASE_PASSWORD:-procure_to_pay}@database:5432/procure_to_pay_test
-      PROCURE_TO_PAY_SESSION_SECRET_KEY: ${PROCURE_TO_PAY_SESSION_SECRET_KEY:-}
-      PROCURE_TO_PAY_DEMO_USER_PASSWORD: ${PROCURE_TO_PAY_DEMO_USER_PASSWORD:-}
+      PROCURE_TO_PAY_MCP_KEY: ${PROCURE_TO_PAY_MCP_KEY:?set PROCURE_TO_PAY_MCP_KEY in .env (see .env.example)}
+      PROCURE_TO_PAY_PAGE_KEY: ${PROCURE_TO_PAY_PAGE_KEY:?set PROCURE_TO_PAY_PAGE_KEY in .env (see .env.example)}
       PROCURE_TO_PAY_DEMO_TODAY: ${PROCURE_TO_PAY_DEMO_TODAY:-}
     ports:
       - "8000:8000"
@@ -53,7 +56,7 @@ services:
     environment:
       PROCURE_TO_PAY_API_URL: http://procure-to-pay:8000
       PROCURE_TO_PAY_MCP_ALLOWED_HOSTS: ${PROCURE_TO_PAY_MCP_ALLOWED_HOSTS:-}
-      # No API key here on purpose: every MCP client sends its own person's key.
+      # No key here on purpose: every MCP client sends the MCP key and the person it acts for (X-Acting-As).
     ports:
       - "8100:8100"
     depends_on:
@@ -68,7 +71,8 @@ services:
     environment:
       PROCURE_TO_PAY_API_URL: http://procure-to-pay:8000
       PROCURE_TO_PAY_MCP_URL: http://procure-to-pay-mcp:8100/mcp
-      PROCURE_TO_PAY_PUBLIC_URL: ${PROCURE_TO_PAY_PUBLIC_URL:-http://localhost:8000}
+      PROCURE_TO_PAY_MCP_KEY: ${PROCURE_TO_PAY_MCP_KEY:?set PROCURE_TO_PAY_MCP_KEY in .env (see .env.example)}
+      PROCURE_TO_PAY_PAGE_KEY: ${PROCURE_TO_PAY_PAGE_KEY:?set PROCURE_TO_PAY_PAGE_KEY in .env (see .env.example)}
       AGENT_SESSION_SECRET_KEY: ${AGENT_SESSION_SECRET_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       AGENT_TEXT_PROVIDER: ${AGENT_TEXT_PROVIDER:-groq}
