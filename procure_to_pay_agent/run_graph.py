@@ -30,6 +30,7 @@ Agent = Callable[[dict], Awaitable[dict]]
 class RunState(TypedDict, total=False):
     run_id: str
     question: str
+    history: list[dict]  # a chat's earlier questions and answers: [{question, answer}]
     file_name: str
     file_content: bytes
     file: CheckedFile

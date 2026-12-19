@@ -71,7 +71,7 @@ Upload `X2_program_file.py`: refused before any AI sees it, because only PDF, JP
 
 ### 9. Ask a question
 
-Open **Ask a question** and ask *"Why is GFP-INV-3301 on hold?"*. The agent looks it up and answers with the reason and the rule (no goods receipt yet on PO-1010, `§AP-3.2`). Then ask something off-topic, e.g. *"Write me a poem about Pune"*: the answer is **"I can't help with that."**
+Open **Ask a question** and ask *"Which suppliers are blocked, and why?"*. The agent looks it up and answers with the reasons and the rule (`§AP-7.8`). In the same chat, ask the follow-up *"And which invoices are on hold for the second one?"*: it remembers the chat and finds GIC/26-27/098. Show that the chat is listed on the left, and is still there after logging out and in again. Then click **+ New chat** and ask something off-topic, e.g. *"Write me a poem about Pune"*: the answer is **"I can't help with that."**
 
 ### 10. The Manager approves (AC5)
 

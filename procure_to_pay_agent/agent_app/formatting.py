@@ -4,8 +4,11 @@ Amounts the Indian way (₹5,40,891.94), dates as "16 Nov 2026", times in India 
 and each status with a plain label and a colour ("On hold" in amber, "Duplicate" in red).
 """
 
+import re
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
+
+from markupsafe import Markup, escape
 
 INDIA_TIME = timezone(timedelta(hours=5, minutes=30), "IST")  # India has no daylight saving: a fixed offset
 STATUS_LABELS = {"ready_for_approval": "Ready for approval", "on_hold": "On hold", "duplicate": "Duplicate",
@@ -95,9 +98,49 @@ def initials(full_name: str | None) -> str:
     return "".join(part[0] for part in (full_name or "").split()[:2]).upper()
 
 
+ODD_SPACES = re.compile("[\u00a0\u2000-\u200a\u202f\u205f\u3000]")  # narrow, thin, no-break...
+ODD_HYPHENS = re.compile("[\u2010\u2011]")  # non-breaking hyphens
+ZERO_WIDTH = re.compile("[\u200b\u2060\ufeff]")
+RULE = re.compile(r"(?:\b[\w-]+\.pdf\s*)?§?\s*\bAP-\d+(?:\.\d+)?\b|\b[\w-]+\.pdf\s*§\s*[\w.-]*\w")
+BOLD = re.compile(r"\*\*(.+?)\*\*")
+LIST_ITEM = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
+
+
+def _rule_label(match: re.Match) -> str:
+    text = re.sub(r"\s+", " ", match.group(0)).replace("§ ", "§")
+    if "§" not in text:  # a bare AP-5.1 gets its section sign, the way the policy writes it
+        text = text.replace("AP-", "§AP-", 1)
+    return f'<span class="cite">{text}</span>'
+
+
+def _inline(line: str) -> str:
+    """One line of an answer, already escaped: bold and policy labels."""
+    return RULE.sub(_rule_label, BOLD.sub(r"<strong>\1</strong>", line.strip()))
+
+
+def readable_answer(text) -> Markup:
+    """An agent answer as safe HTML a person can read: plain spaces and hyphens instead of the model's narrow
+    ones, paragraphs (split at blank lines), lists, bold, and each policy rule as a label. Everything is
+    escaped first, so nothing the model writes can become HTML."""
+    text = ZERO_WIDTH.sub("", ODD_HYPHENS.sub("-", ODD_SPACES.sub(" ", str(text or ""))))
+    shown = []
+    for block in re.split(r"\n\s*\n", str(escape(text))):
+        run_kind, run = None, []  # consecutive lines of one kind: "p" (text) or "ul" (list items)
+        for line in [line for line in block.splitlines() if line.strip()] + [None]:
+            kind = None if line is None else ("ul" if LIST_ITEM.match(line) else "p")
+            if kind != run_kind and run:
+                shown.append("<p>" + "<br>".join(run) + "</p>" if run_kind == "p" else
+                             "<ul>" + "".join(f"<li>{item}</li>" for item in run) + "</ul>")
+                run = []
+            if line is not None:
+                run.append(_inline(LIST_ITEM.sub("", line, count=1) if kind == "ul" else line))
+            run_kind = kind
+    return Markup("".join(shown))
+
+
 def install(environment) -> None:
     """Make these available in every template."""
     environment.filters.update(rupees=rupees, short_rupees=short_rupees, day=day, when=when,
                                status_label=status_label, status_tone=status_tone, initials=initials,
-                               client_name=client_name)
+                               client_name=client_name, readable_answer=readable_answer)
     environment.globals.update(request_kinds=REQUEST_KINDS)

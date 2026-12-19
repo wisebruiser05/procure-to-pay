@@ -211,3 +211,43 @@ def test_off_topic_and_overlong_questions_are_refused():
     assert "<data>" in model.received[0][1].content
     too_long, model = run("x" * 1001)
     assert "1,000 characters" in too_long["problem"] and model.received == []
+
+
+# --------------------------------------------------------------------------- chats: follow-up questions
+
+EARLIER_IN_CHAT = [{"question": "Which suppliers are blocked?",
+                    "answer": "SUP-007 Narmada and SUP-014 Ganga are blocked (ap-policy.pdf §AP-7.8)."}]
+
+
+def test_a_follow_up_sees_the_earlier_messages_of_its_chat_as_data(application):
+    answer = "SUP-014 is blocked because its GSTIN is suspended (ap-policy.pdf §AP-7.8)."
+    model, recorder, budget = ScriptedChatModel(look_up("get_supplier", supplier_id="SUP-014"), answer), \
+        MemoryStepRecorder(), RunBudget(RunLimits())
+
+    async def work(company):
+        agent = QuestionAgent(ModelCaller(model, "text-model", budget, recorder), company, recorder)
+        return await agent.answer_question({"question": "and why is the second one blocked?", "history": EARLIER_IN_CHAT})
+    result = run_with_company(application, ANALYST, "run-b4-follow-up", work, budget)
+    assert result["answer"] == answer
+    shown = model.received[0][1].content
+    assert shown.startswith("<data>") and "Which suppliers are blocked?" in shown and "SUP-014 Ganga" in shown
+    assert shown.index("SUP-014 Ganga") < shown.index("and why is the second one blocked?")
+
+
+def test_only_the_last_six_messages_of_a_chat_go_to_the_model(application):
+    long_chat = [{"question": f"question {number}", "answer": f"answer {number}"} for number in range(5)]
+    model, recorder, budget = ScriptedChatModel("Noted."), MemoryStepRecorder(), RunBudget(RunLimits())
+
+    async def work(company):
+        agent = QuestionAgent(ModelCaller(model, "text-model", budget, recorder), company, recorder)
+        return await agent.answer_question({"question": "and now?", "history": long_chat})
+    run_with_company(application, ANALYST, "run-b4-long-chat", work, budget)
+    shown = model.received[0][1].content
+    assert "question 1" not in shown and all(f"question {number}" in shown for number in (2, 3, 4))
+
+
+def test_the_scope_check_judges_a_short_follow_up_with_its_chat():
+    model, recorder = ScriptedChatModel('{"in_scope": true}'), MemoryStepRecorder()
+    agent = QuestionAgent(ModelCaller(model, "text-model", RunBudget(RunLimits()), recorder), None, recorder)
+    anyio.run(lambda: agent.check_scope({"question": "and why?", "history": EARLIER_IN_CHAT}))
+    assert "Which suppliers are blocked?" in model.received[0][1].content

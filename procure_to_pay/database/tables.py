@@ -14,6 +14,7 @@ from enum import StrEnum
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -365,6 +366,38 @@ class AuditEvent(Base):
     run_id: Mapped[str | None] = mapped_column(String(64))
     target_reference: Mapped[str] = mapped_column(String(60), default="")
     details: Mapped[dict] = mapped_column(JSONB, default=dict)  # already masked
+
+
+# ----------------------------------------------------------------- chats on the agent page
+
+
+class Chat(Base):
+    """One person's conversation with the question agent on the Ask page. Only that person sees it."""
+
+    __tablename__ = "chats"
+    __table_args__ = (Index("ix_chats_user_id_updated_at", "user_id", "updated_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str] = mapped_column(String(80))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = _created_at()  # the latest message, so the newest chats come first
+    messages: Mapped[list["ChatMessage"]] = relationship(order_by="ChatMessage.id", cascade="all, delete-orphan",
+                                                         passive_deletes=True)
+
+
+class ChatMessage(Base):
+    """One message in a chat: the person's question, or the agent's answer (or why there is none)."""
+
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    chat_id: Mapped[int] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    sender: Mapped[str] = mapped_column(String(10))  # person | agent
+    text: Mapped[str] = mapped_column(Text)
+    run_id: Mapped[str | None] = mapped_column(String(64))  # the agent run that answered, for the audit trail
+    problem: Mapped[bool] = mapped_column(Boolean, default=False)  # the agent could not answer: this says why
+    created_at: Mapped[datetime] = _created_at()
 
 
 # ----------------------------------------------------------------- company documents

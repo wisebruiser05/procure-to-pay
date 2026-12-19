@@ -231,7 +231,7 @@ Server-rendered pages at http://localhost:8200, with a sidebar:
 | **Case page** | One invoice: a step trail (received, checked, sent, decided), amount, PO, goods receipt and terms, the invoice lines, the 5 checks with their citations, ordered against received against invoiced, why it has this status, the Manager's **Approve / Reject** buttons, and the **case history** |
 | **Approvals** | Everything waiting for the Manager, with reasons and citations; the Manager decides here too (a rejection needs a reason). Below it, the latest decisions |
 | **Upload an invoice** | Analysts only. The agent's steps appear as it works, then its proposal with **Send for approval** or **Discard** |
-| **Ask a question** | Everyone. The answer appears below the box, with your recent questions beside it |
+| **Ask a question** | Everyone. Answers come as **chats**: your saved chats on the left (newest first, private to you, kept after logging out), **+ New chat**, open any chat, delete one after a confirm step. Follow-up questions remember the last 6 messages of the chat. |
 | **Suppliers & orders** | Suppliers, purchase orders and goods receipts, with a page for each supplier (contract items and prices) and each order |
 
 ### The models (free)

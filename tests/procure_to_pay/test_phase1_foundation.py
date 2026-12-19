@@ -55,7 +55,7 @@ def test_only_the_slim_tables_and_columns_exist():
     tables = set(database.get_table_names())
     assert {"users", "suppliers", "items", "purchase_orders", "purchase_order_lines", "goods_receipts",
             "goods_receipt_lines", "invoices", "invoice_lines", "change_requests", "audit_events",
-            "company_documents", "document_chunks"} <= tables
+            "company_documents", "document_chunks", "chats", "chat_messages"} <= tables
     assert not {"api_keys", "invoice_approvals"} & tables
     user_columns = {column["name"] for column in database.get_columns("users")}
     assert {"username", "password_hash"} <= user_columns and not {"password", "last_signed_in_at"} & user_columns
@@ -63,4 +63,4 @@ def test_only_the_slim_tables_and_columns_exist():
     assert not {"bank_details_verified_at", "bank_details_changed_at"} & \
         {column["name"] for column in database.get_columns("suppliers")}
     with database_session() as session:
-        assert session.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"
+        assert session.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"

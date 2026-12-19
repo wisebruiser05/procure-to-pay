@@ -5,6 +5,9 @@
   answer_question  look-up tools only (no request_* tool is even offered), at most 6 look-ups per question.
                    Results go back to the model as data. The answer may cite only what a look-up returned;
                    an invented citation is pointed out once, then a safe sentence is shown instead.
+
+In a chat, both see the last 6 messages before the new question (as data, like everything a person
+types), so a follow-up such as "and why?" is understood.
 """
 
 import json
@@ -24,8 +27,18 @@ LOOK_UP_TOOLS = ("search_suppliers", "get_supplier", "search_purchase_orders", "
                  "get_goods_receipts", "search_invoices", "get_invoice", "find_duplicate_invoices", "list_requests",
                  "search_documents", "get_document_section", "get_contract_price")
 LONGEST_QUESTION = 1000
+LAST_MESSAGES = 6  # of a chat, given with a follow-up question: 3 questions and their answers
 COULD_NOT_CONFIRM = ("I couldn't confirm that from the company's records, so I won't guess. Try asking about a "
                      "specific invoice, purchase order, supplier or policy rule.")
+
+
+def with_chat(state: dict) -> str:
+    """The question, after the last messages of its chat (if any)."""
+    earlier = (state.get("history") or [])[-(LAST_MESSAGES // 2):]
+    if not earlier:
+        return state["question"]
+    lines = [f"Person: {turn['question']}\nAgent: {turn['answer']}" for turn in earlier]
+    return "Earlier in this chat:\n" + "\n".join(lines) + f"\n\nNew question: {state['question']}"
 
 
 class ScopeVerdict(BaseModel):
@@ -41,7 +54,7 @@ class QuestionAgent:
         if len(question) > LONGEST_QUESTION:
             raise AgentProblem(f"Questions can be at most {LONGEST_QUESTION:,} characters; this one has {len(question):,}.")
         verdict = await self.caller.ask_for_form("scope-check", (PROMPTS / "scope_check.txt").read_text(),
-                                                 question, ScopeVerdict)
+                                                 with_chat({**state, "question": question}), ScopeVerdict)
         await self.recorder.record("scope-check", "in scope" if verdict.in_scope else "not in scope",
                                    "success" if verdict.in_scope else "refused")
         return {"in_scope": verdict.in_scope}
@@ -64,16 +77,21 @@ class QuestionAgent:
             return result
 
         instructions = (PROMPTS / "question_agent.txt").read_text()
-        answer, conversation = await self.caller.ask_with_tools("question-agent", instructions, state["question"],
-                                                                tools, run_tool)
-        wrong = invented(citations_in(answer), citations_in(" ".join(returned)))
+        asked = with_chat(state)
+        earlier_answers = [turn["answer"] for turn in (state.get("history") or [])[-(LAST_MESSAGES // 2):]]
+
+        def allowed() -> list[str]:  # what may be cited: this question's look-ups, and the chat's checked answers
+            return citations_in(" ".join(returned + earlier_answers))
+
+        answer, conversation = await self.caller.ask_with_tools("question-agent", instructions, asked, tools, run_tool)
+        wrong = invented(citations_in(answer), allowed())
         if wrong:
             await self.recorder.record("question-agent", "citation check: asked again", "error", {"invented": wrong})
             note = HumanMessage(f"Your answer cites {', '.join(wrong)}, which none of the look-ups returned. "
                                 "Answer again, citing only what the look-ups returned.")
-            answer, _ = await self.caller.ask_with_tools("question-agent", instructions, state["question"], tools,
+            answer, _ = await self.caller.ask_with_tools("question-agent", instructions, asked, tools,
                                                          run_tool, earlier=[*conversation, note])
-            if invented(citations_in(answer), citations_in(" ".join(returned))):
+            if invented(citations_in(answer), allowed()):
                 await self.recorder.record("question-agent", "citation check: answer withheld", "error")
                 answer = COULD_NOT_CONFIRM
         await self.recorder.record("question-agent", f"answered after {len(returned)} look-ups")

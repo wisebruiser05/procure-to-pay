@@ -221,15 +221,15 @@ def test_old_pages_are_gone(application):
 
 # --------------------------------------------------------------------------- the agent: questions and uploads
 
-def test_a_question_is_answered_below_the_form(application):
+def test_a_question_is_answered_in_a_chat_above_the_follow_up_box(application):
     answer = "GFP-INV-3301 is on hold because no goods receipt exists yet for PO-1010."
     client, model = agent_page(application, '{"in_scope": true}', look_up("search_invoices", text="GFP-INV-3301"), answer)
     with client:
         log_in(client, RAVI)  # every role may ask questions
         page = submit(client, "Why is GFP-INV-3301 on hold?")
         html = page.text
-        assert answer in html and html.index('name="question"') < html.index(answer)  # below the form, same page
-        assert "Why is GFP-INV-3301 on hold?" in html and "Your recent questions" in html
+        assert answer in html and html.index(answer) < html.index('name="question"')  # the box waits below
+        assert "Why is GFP-INV-3301 on hold?" in html and "Your chats" in html and "Ask a follow-up" in html
 
 
 def test_an_empty_box_shows_a_message_and_calls_no_agent(application):

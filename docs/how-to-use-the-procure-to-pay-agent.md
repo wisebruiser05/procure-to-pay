@@ -81,7 +81,15 @@ Open **Ask a question**, type it and click **Ask** (up to 1,000 characters). For
 - *"What price difference from the PO does the AP policy allow?"*
 - *"Which invoices from Brightline are waiting for approval?"*
 
-The agent looks things up (at most 6 look-ups) and cites what it used. If it cannot back an answer with a real look-up or rule, it says *"I couldn't confirm that…"* instead of guessing. Anything that is not about the company's procure-to-pay work gets **"I can't help with that."**
+The agent looks things up (at most 6 look-ups) and cites what it used; policy rules show as green labels such as **ap-policy.pdf §AP-7.8**. If it cannot back an answer with a real look-up or rule, it says *"I couldn't confirm that…"* instead of guessing. Anything that is not about the company's procure-to-pay work gets **"I can't help with that."**
+
+**Chats.** Every question starts a chat, or continues the one you have open:
+
+- **Follow-ups remember the chat.** Ask *"Which suppliers are blocked?"*, then *"and which invoices are on hold for the second one?"*. The agent sees the last 6 messages of the chat, but still looks the facts up again.
+- **Your chats** are listed on the left, newest first, with the date and the number of messages. Click one to open it. They are saved, so they are still there after you log out.
+- **+ New chat** starts fresh, without the earlier messages.
+- **Delete** a chat with the bin icon next to it. The page asks *"Delete this chat?"* first; **Delete chat** removes it for good, and **Keep it** goes back. The audit log keeps its own record of the agent's look-ups, as always.
+- **Your chats are yours alone.** Nobody else, not even the Manager, can see or delete them.
 
 ## 6. If something goes wrong
 

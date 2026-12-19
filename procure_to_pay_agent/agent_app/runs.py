@@ -4,6 +4,7 @@ shows its steps. Whatever happens, the run ends with a result or a readable mess
 import asyncio
 import logging
 import secrets
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from procure_to_pay_agent.agent_app.connections import Connections
@@ -35,6 +36,7 @@ class RunRecord:
     sent: dict | None = None
     send_problem: str | None = None
     task: asyncio.Task | None = None
+    chat_id: int | None = None  # a question's chat on the Ask page
 
     @property
     def done(self) -> bool:
@@ -45,7 +47,8 @@ class RunRecord:
         return self.recorder.steps
 
 
-async def execute(settings: AgentSettings, connections: Connections, acting_as: str, record: RunRecord, start: dict):
+async def execute(settings: AgentSettings, connections: Connections, acting_as: str, record: RunRecord, start: dict,
+                  when_done: Callable[[RunRecord], Awaitable[None]] | None = None):
     budget = RunBudget(settings.limits)
     try:
         text = ModelCaller(connections.text_model(settings), settings.text_model, budget, record.recorder)
@@ -58,3 +61,8 @@ async def execute(settings: AgentSettings, connections: Connections, acting_as: 
     except Exception:
         logger.exception("Agent run %s failed", record.run_id)
         record.problem = SOMETHING_WENT_WRONG
+    if when_done:  # e.g. save a question's answer in its chat; a failure here must not lose the run
+        try:
+            await when_done(record)
+        except Exception:
+            logger.exception("Saving the result of run %s failed", record.run_id)

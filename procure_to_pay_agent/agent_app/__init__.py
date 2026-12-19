@@ -9,8 +9,11 @@
   POST /approvals/{id}/approve       the Manager approves (the application checks again, then makes the change)
   POST /approvals/{id}/reject        the Manager rejects, with a reason
   GET  /upload                       Analysts: upload a supplier invoice; the agents read and check it
-  GET  /ask                          everyone: ask the agent a question about invoices, orders or policy
-  POST /runs                         starts a run; GET /runs/{run_id} shows it (refreshes every 2 s while working)
+  GET  /ask                          everyone: a new chat with the agent about invoices, orders or policy
+  GET  /ask/chats/{chat_id}          one of your chats (saved, so still there after logging out); ?delete=1 asks first
+  POST /ask/chats/{chat_id}/delete   deletes one of your chats
+  POST /runs                         starts a run: a question (in a new chat, or a follow-up with chat_id) or an
+                                     upload; GET /runs/{run_id} shows it (refreshes every 2 s while working)
   POST /runs/{run_id}/send           Send for approval: the only change the agent can ask for
   POST /runs/{run_id}/discard        drops the run
   GET  /purchasing                   Suppliers & orders: suppliers, purchase orders and goods receipts
@@ -39,7 +42,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from procure_to_pay_agent.agent_app import formatting
 from procure_to_pay_agent.agent_app.connections import Connections
 
-from procure_to_pay_agent.agent_app.runs import RunRecord, execute, new_run_id
+from procure_to_pay_agent.agent_app.runs import SOMETHING_WENT_WRONG, RunRecord, execute, new_run_id
 from procure_to_pay_agent.agents.question_agent import LONGEST_QUESTION
 from procure_to_pay_agent.agents.supervisor import send_for_approval
 from procure_to_pay_agent.harness.run_limits import RunBudget
@@ -306,8 +309,65 @@ def create_agent_app(settings: AgentSettings | None = None, connections: Connect
         kind = record.kind if record else context.pop("kind", "question")
         if kind == "invoice":
             return render(request, "upload.html", "upload", record=record, **context)
-        questions = [run for run in my_runs(request).values() if run.kind == "question" and run is not record]
-        return render(request, "ask.html", "ask", record=record, earlier=list(reversed(questions))[:6], **context)
+        return chat_view(request, context.pop("chat_id", None), **context)
+
+    # ----------------------------------------------------------------------------- the agent: chats (Ask)
+
+    async def chat_view(request: Request, chat_id: int | None, *, confirm_delete: bool = False, question: str = "",
+                        status_code: int = 200, message: str | None = None, **context) -> HTMLResponse:
+        """The Ask page: your chats on the left, the open chat (or a new one) on the right."""
+        code = request.session["person"]["employee_code"]
+        chat = None
+        try:
+            chats = (await application_call(code, "GET", "/chats"))["results"]
+            if chat_id:
+                chat = await application_call(code, "GET", f"/chats/{chat_id}")
+        except ApplicationProblem as problem:
+            if problem.status_code == 404:
+                return await problem_page(request, ApplicationProblem(
+                    "This chat was not found. It may have been deleted.", 404), "ask", "Ask a question")
+            chats, message = [], message or str(problem)
+        working = next((run for run in my_runs(request).values()
+                        if run.kind == "question" and chat and run.chat_id == chat["chat_id"] and not run.done), None)
+        return await render(request, "ask.html", "ask", chats=chats, chat=chat, working=working, question=question,
+                            confirm_delete=confirm_delete and bool(chat), message=message, status_code=status_code,
+                            **context)
+
+    def earlier_turns(chat: dict) -> list[dict]:
+        """A chat's answered questions, for a follow-up: [{question, answer}] (failed answers are left out)."""
+        turns, messages = [], chat["messages"]
+        for asked, answered in zip(messages, messages[1:]):
+            if asked["sender"] == "person" and answered["sender"] == "agent" and not answered["problem"]:
+                turns.append({"question": asked["text"], "answer": answered["text"]})
+        return turns
+
+    def save_in_chat(acting_as: str):
+        async def save(record: RunRecord) -> None:
+            answer = record.state.get("answer")
+            await application_call(acting_as, "POST", f"/chats/{record.chat_id}/messages", json={
+                "sender": "agent", "text": answer or record.problem or SOMETHING_WENT_WRONG,
+                "run_id": record.run_id, "problem": not answer})
+        return save
+
+    @app.get("/ask/chats/{chat_id}", response_class=HTMLResponse)
+    async def chat_page(request: Request, chat_id: int, delete: str = ""):
+        if not signed_in(request):
+            return to_login()
+        return await chat_view(request, chat_id, confirm_delete=bool(delete))
+
+    @app.post("/ask/chats/{chat_id}/delete", response_class=HTMLResponse)
+    async def delete_chat(request: Request, chat_id: int, csrf: str = Form("")):
+        if not (person := signed_in(request)):
+            return to_login()
+        if not csrf_ok(request, csrf):
+            return refused()
+        try:
+            await application_call(person["employee_code"], "DELETE", f"/chats/{chat_id}")
+        except ApplicationProblem as problem:
+            message = "This chat was not found. It may have been deleted." if problem.status_code == 404 else str(problem)
+            return await problem_page(request, ApplicationProblem(message, problem.status_code), "ask", "Ask a question")
+        request.session["note"] = "Chat deleted."
+        return RedirectResponse("/ask", status_code=303)
 
     @app.get("/upload", response_class=HTMLResponse)
     async def upload_page(request: Request, note: str | None = None):
@@ -317,14 +377,14 @@ def create_agent_app(settings: AgentSettings | None = None, connections: Connect
                               note="Discarded. Nothing was sent." if note == "discarded" else None)
 
     @app.get("/ask", response_class=HTMLResponse)
-    async def ask_page(request: Request):
+    async def ask_page(request: Request, question: str = ""):
         if not signed_in(request):
             return to_login()
-        return await run_view(request, None, kind="question")
+        return await chat_view(request, None, question=question[:LONGEST_QUESTION])
 
     @app.post("/runs", response_class=HTMLResponse)
     async def start_run(request: Request, question: str = Form(""), invoice: UploadFile | None = File(None),
-                        csrf: str = Form("")):
+                        csrf: str = Form(""), chat_id: str = Form("")):
         if not (person := signed_in(request)):
             return to_login()
         if not csrf_ok(request, csrf):
@@ -333,8 +393,9 @@ def create_agent_app(settings: AgentSettings | None = None, connections: Connect
         content = await invoice.read() if has_file else b""
         question = question.strip()
         kind = "invoice" if has_file else "question"
+        chat_id = int(chat_id) if chat_id.strip().isdigit() else None
         if not question and not has_file:
-            return await run_view(request, None, kind=kind, message=NOTHING_TO_DO, status_code=400)
+            return await run_view(request, None, kind=kind, chat_id=chat_id, message=NOTHING_TO_DO, status_code=400)
         if question and has_file:
             return await run_view(request, None, kind=kind, status_code=400,
                                   message="Ask a question or upload an invoice: one at a time, please.")
@@ -342,14 +403,28 @@ def create_agent_app(settings: AgentSettings | None = None, connections: Connect
             return await run_view(request, None, kind=kind, message=ONLY_ANALYSTS_UPLOAD, status_code=403)
         run_id = new_run_id()
         recorder = connections.recorder(settings, person["employee_code"], run_id)
+        code, when_done = person["employee_code"], None
         if question:
-            record, start = RunRecord(run_id, "question", question, recorder), {"question": question}
+            try:  # the question goes into its chat first: a follow-up in an open chat, or a new chat
+                chat = await application_call(code, "GET", f"/chats/{chat_id}") if chat_id else \
+                    await application_call(code, "POST", "/chats", json={"title": question})
+                await application_call(code, "POST", f"/chats/{chat['chat_id']}/messages",
+                                       json={"sender": "person", "text": question})
+            except ApplicationProblem as problem:
+                if problem.status_code == 404:
+                    return await problem_page(request, ApplicationProblem(
+                        "This chat was not found. It may have been deleted.", 404), "ask", "Ask a question")
+                return await run_view(request, None, kind=kind, message=str(problem), status_code=503)
+            record, when_done = RunRecord(run_id, "question", question, recorder, chat_id=chat["chat_id"]), save_in_chat(code)
+            start = {"question": question, "history": earlier_turns(chat) if chat.get("messages") else []}
         else:
             record = RunRecord(run_id, "invoice", invoice.filename, recorder)
             start = {"file_name": invoice.filename, "file_content": content}
         my_runs(request)[run_id] = record
-        record.task = asyncio.create_task(execute(settings, connections, person["employee_code"], record, start))
+        record.task = asyncio.create_task(execute(settings, connections, code, record, start, when_done))
         await asyncio.wait({record.task}, timeout=connections.first_wait_seconds)
+        if record.chat_id:
+            return RedirectResponse(f"/ask/chats/{record.chat_id}", status_code=303)
         return RedirectResponse(f"/runs/{run_id}", status_code=303)
 
     async def no_run(request: Request) -> HTMLResponse:
@@ -361,6 +436,8 @@ def create_agent_app(settings: AgentSettings | None = None, connections: Connect
         if not signed_in(request):
             return to_login()
         record = my_runs(request).get(run_id)
+        if record and record.chat_id:  # a question lives in its chat
+            return RedirectResponse(f"/ask/chats/{record.chat_id}", status_code=303)
         return await run_view(request, record) if record else await no_run(request)
 
     @app.post("/runs/{run_id}/send", response_class=HTMLResponse)
