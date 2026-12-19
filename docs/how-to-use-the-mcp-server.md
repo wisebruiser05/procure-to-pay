@@ -1,70 +1,69 @@
 # How to use the Procure-to-Pay MCP server
 
-The MCP server lets an AI assistant work in the Procure-to-Pay application for you: Claude Code, VS Code, Claude Desktop, or our own agent. You ask in plain words; the assistant picks the right tools.
+The MCP server lets an AI assistant work in the Procure-to-Pay system: Claude Code, VS Code, Claude Desktop, or our own agent. You ask in plain words, and the assistant picks the right tools.
 
-It always works **as one person**: the person whose API key it uses. It can look things up and **ask** for changes in that person's name. It can never approve anything; approvals happen on the screens, by a person.
+It always works **as one person**: the one named in `X-Acting-As`. It can look things up and **ask** for changes in that person's name. It can never approve anything. Approvals happen on the agent page (http://localhost:8200 → **Approvals**), by the Manager.
 
 ## 1. Get connected (once)
 
-1. Start everything: `docker compose up` (see the [README](../README.md)).
-2. Sign in at http://localhost:8000 as `arjun.nair` (Admin) → **Users & API keys** → **Make key**, for the person the assistant should act as. Copy the key (`p2p_…`): it is shown once.
-3. Connect your assistant with that key. The README, part 2, has copy-and-paste setup for **Claude Code**, **VS Code** and **Claude Desktop**.
-4. Check it: ask *"Who am I in Procure-to-Pay?"*. The answer gives the person's name and role, and which changes this key may ask for.
+1. Start everything: `docker compose up` (see the [README](../README.md)). Your `.env` must have `PROCURE_TO_PAY_MCP_KEY` set.
+2. Put that key in an environment variable for your assistant, never in a file you commit:
+   `export PROCURE_TO_PAY_MCP_KEY=...`
+3. Connect your assistant with the key and the person it should act for (`X-Acting-As`). The README, part 2, has copy-and-paste setup for **Claude Code**, **VS Code** and **Claude Desktop**.
+4. Check it: ask *"Which suppliers are blocked in Procure-to-Pay?"*. You should get Narmada Lubricants (SUP-007).
 
-Which key to make:
+Who to act as:
 
-| Work | Make the key for | Role |
+| Work | `X-Acting-As` | Person, role |
 |---|---|---|
-| Invoices: look up, check, record, put on hold | `asha.rao` | Analyst |
-| Suppliers, purchase orders, goods receipts | `neha.kulkarni` | Procurement |
-| Looking at everything, no changes needed | `ravi.shah` | Manager (a key still cannot approve) |
+| Suppliers, purchase orders, goods receipts | `EMP-101` | Neha Kulkarni, Procurement |
+| Invoices: look up, record, put on hold, release | `EMP-102` (or `EMP-103`) | Asha Rao (or Vikram Joshi), Analyst |
+| Looking at everything, no changes | `EMP-104` | Ravi Shah, Manager. Through MCP even the Manager cannot approve, and the Manager does not ask for changes. |
 
 ## 2. Things to ask
 
-**Looking things up** (any of the three keys):
+**Looking things up** (any person):
 
 - *"Which invoices are on hold, and why?"*
 - *"Show purchase order PO-1006: what was ordered, received and invoiced so far?"*
-- *"Which invoices are overdue or due this week?"*
 - *"What is Ironclad's contract price for BLT-M8-100?"* The answer quotes `contract-ironclad.pdf §3.1`.
 - *"What does the AP policy say about price differences?"* The answer quotes `ap-policy.pdf §AP-4.1`.
+- *"Has invoice BOS-INV-2041 from Brightline been recorded before?"* (`find_duplicate_invoices`)
 - *"What is waiting in the approvals queue?"*
-
-**Checking an invoice before recording it** (nothing is saved):
-
-- *"Check this invoice against its PO and goods receipt"*, then give the invoice details. The answer lists the six checks (three-way match, quantities, arithmetic, GST, duplicates, supplier status), each with its policy reference, plus the status the policy demands.
-- *"Has this invoice been recorded before?"*
 
 **Asking for changes** (each one becomes a **pending request**):
 
-- Analyst key: *"Record this invoice as on hold, because the goods have not arrived yet."* / *"Release invoice 33 from hold: the goods arrived today."*
-- Procurement key: *"Ask for a purchase order to Ironclad for 10 boxes of BLT-M8-100."* / *"Record that PO-1006's remaining nuts arrived."*
+- As an Analyst: *"Record this invoice as on hold, because the goods have not arrived yet."* / *"Release invoice GFP-INV-3301 from hold: the goods arrived today."*
+- As Procurement: *"Ask for a purchase order to Ironclad for 10 boxes of BLT-M8-100."* / *"Record that PO-1006's remaining nuts arrived."* / *"Block supplier SUP-005: their GST registration was cancelled."*
 
-After asking for a change, open **Approvals** on the screens. The request is there, marked as coming through MCP, and a different person must approve it.
+After asking for a change, open **Approvals** on the agent page. The request is there, marked as coming through MCP with your assistant's name, and the Manager decides it.
 
 ## 3. What the answers mean
 
 | The answer starts with | Meaning | What to do |
 |---|---|---|
 | (normal data) | It worked | — |
-| `REFUSED:` | This person's role may not do that, or approvals are not possible here | Use a key for the right role, or do it on the screens |
-| `ERROR:` | A business rule failed (the message names the rule, e.g. `§PR-5.2`), a record does not exist, or the application is not running | Correct the request, or start the application |
+| `REFUSED:` | The key is wrong, the person is unknown, or this person's role may not do that | Check the key, or act as the right person (see the table in step 1) |
+| `ERROR:` | A business rule failed (the message names the rule, e.g. `ap-policy.pdf §AP-7.8`), a record does not exist, or the system is not running | Correct the request, or start the system |
 
-Every call, including refused ones, is written to the **Audit log** with channel `mcp` and the assistant's name. To see them, sign in and open **Audit log** → **MCP calls**.
+Every call, including refused ones, is written to the **Audit log** with channel `mcp` and the assistant's name. To see them, open the agent page → **Audit log**.
 
 ## 4. When it doesn't work
 
 | Problem | Fix |
 |---|---|
-| Every answer is `REFUSED: A valid API key is needed` | The key is missing, mistyped or revoked. Make a new one and connect again |
+| Every answer is `REFUSED: Send the MCP server's or the agent page's key…` | The key is missing or mistyped. Copy it again from `.env` and reconnect. |
+| `REFUSED: Say who you are acting as…` or `…no person with the employee code…` | Add the header `X-Acting-As: EMP-102` (or another code from step 1) |
+| `REFUSED: … only Procurement may …` (or `only Analyst`) | This person's role may not ask for that. Connect again as the right person. |
+| `REFUSED: Only the agent page may do this…` | Approving, rejecting and reading the audit log are for the agent page only |
 | The assistant cannot reach the server at all | Is `docker compose up` running? Check that http://localhost:8100/health shows `"status": "ok"` |
-| `ERROR: The Procure-to-Pay system could not be reached` | The MCP server is running but the application is not. Start everything with `docker compose up` |
+| `ERROR: The Procure-to-Pay system could not be reached` | The MCP server is running but the system is not. Start everything with `docker compose up` |
 | HTTP 421 *Invalid Host header* | You used an address other than `localhost`. Add it to `PROCURE_TO_PAY_MCP_ALLOWED_HOSTS` in `.env` and restart |
 | Claude Desktop shows no tools | `docker compose up` must already be running (Claude Desktop joins its `procure-to-pay_default` network). Restart Claude Desktop after editing its settings |
-| The assistant says it approved something | It cannot. Check **Approvals**: the item is still pending until a person decides |
+| The assistant says it approved something | It cannot. Check **Approvals** on the agent page: the item is still pending until the Manager decides |
 
 ## 5. Good habits
 
-- **One key per person, per purpose.** Revoke a key (**Users & API keys** → **Revoke**) as soon as it is no longer needed.
-- **Keep keys out of files that go into git.** Keep them in your assistant's settings or an environment variable.
-- **Read the request before you approve it.** The assistant shows its reasons and rule references, but the decision is yours.
+- **Treat the MCP key like a password.** Keep it in your assistant's settings or an environment variable. To retire it, put a new random value in `.env` and run `docker compose up -d`; every client then needs the new one.
+- **Act as the person whose work it is.** The audit log shows who asked, through which assistant.
+- **Read the request before you approve it.** The assistant shows its reasons and rule references, but the decision is the Manager's.

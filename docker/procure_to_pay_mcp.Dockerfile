@@ -1,10 +1,11 @@
 # procure_to_pay_mcp.Dockerfile - the recipe for the Procure-to-Pay MCP server container image.
-# It holds only the MCP server: no database access, no business rules. Every tool call goes to the
-# Procure-to-Pay REST API with the caller's own API key.
+# It holds only the MCP server: no database access, no business rules and no key of its own. Every tool
+# call goes to the Procure-to-Pay REST API with the caller's MCP key and the person it acts for (X-Acting-As).
 #
 #   HTTP (default):  docker compose up            -> http://localhost:8100/mcp
 #   stdio:           docker run -i --rm --network procure-to-pay_default \
-#                      -e PROCURE_TO_PAY_API_URL=http://procure-to-pay:8000 -e PROCURE_TO_PAY_API_KEY \
+#                      -e PROCURE_TO_PAY_API_URL=http://procure-to-pay:8000 \
+#                      -e PROCURE_TO_PAY_MCP_KEY -e PROCURE_TO_PAY_ACTING_AS=EMP-102 \
 #                      procure-to-pay-mcp --stdio
 
 FROM python:3.12-slim

@@ -1,6 +1,6 @@
 """request_handling.py - small shared pieces for preparing and applying change requests.
 
-Every kind of change (new supplier, bank change, new PO, goods receipt, invoice...) has two steps,
+Every kind of change (new supplier, supplier status, new PO, PO status, goods receipt, invoice...) has two steps,
 written next to its records in suppliers.py, purchase_orders.py, goods_receipts.py and invoices.py:
 
   prepare_...  when someone ASKS: check the request makes sense and is allowed by policy, and
