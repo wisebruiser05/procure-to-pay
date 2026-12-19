@@ -1,0 +1,90 @@
+# docker-compose.yml - starts everything (company system, MCP server, agent) with one command:  docker compose up
+#
+#   database            Postgres 17 with the pgvector extension (stores the system's data and document embeddings)
+#   procure-to-pay      the Procure-to-Pay system: web screens on http://localhost:8000, REST API under /api/v1
+#   procure-to-pay-mcp  its MCP server on http://localhost:8100/mcp, for Claude Code, VS Code and our agents
+#   procure-to-pay-agent  the agent page on http://localhost:8200 (free models: Groq, LM Studio)
+#
+# Settings come from the .env file next to this one (copy .env.example to .env). Every setting has a
+# safe default, so the system also starts without a .env file.
+
+name: procure-to-pay
+
+services:
+  database:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${PROCURE_TO_PAY_DATABASE_USER:-procure_to_pay}
+      POSTGRES_PASSWORD: ${PROCURE_TO_PAY_DATABASE_PASSWORD:-procure_to_pay}
+      POSTGRES_DB: procure_to_pay
+    ports:
+      - "5433:5432"   # reachable from this computer on port 5433 (for local development and tests)
+    volumes:
+      - procure-to-pay-database-data:/var/lib/postgresql/data
+      - ./docker/create_test_database.sh:/docker-entrypoint-initdb.d/create_test_database.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PROCURE_TO_PAY_DATABASE_USER:-procure_to_pay} -d procure_to_pay"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  procure-to-pay:
+    image: procure-to-pay
+    build:
+      context: .
+      dockerfile: docker/procure_to_pay.Dockerfile
+    environment:
+      PROCURE_TO_PAY_DATABASE_URL: postgresql+psycopg://${PROCURE_TO_PAY_DATABASE_USER:-procure_to_pay}:${PROCURE_TO_PAY_DATABASE_PASSWORD:-procure_to_pay}@database:5432/procure_to_pay
+      PROCURE_TO_PAY_TEST_DATABASE_URL: postgresql+psycopg://${PROCURE_TO_PAY_DATABASE_USER:-procure_to_pay}:${PROCURE_TO_PAY_DATABASE_PASSWORD:-procure_to_pay}@database:5432/procure_to_pay_test
+      PROCURE_TO_PAY_SESSION_SECRET_KEY: ${PROCURE_TO_PAY_SESSION_SECRET_KEY:-}
+      PROCURE_TO_PAY_DEMO_USER_PASSWORD: ${PROCURE_TO_PAY_DEMO_USER_PASSWORD:-}
+      PROCURE_TO_PAY_DEMO_TODAY: ${PROCURE_TO_PAY_DEMO_TODAY:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      database:
+        condition: service_healthy
+
+  procure-to-pay-mcp:
+    image: procure-to-pay-mcp
+    build:
+      context: .
+      dockerfile: docker/procure_to_pay_mcp.Dockerfile
+    environment:
+      PROCURE_TO_PAY_API_URL: http://procure-to-pay:8000
+      PROCURE_TO_PAY_MCP_ALLOWED_HOSTS: ${PROCURE_TO_PAY_MCP_ALLOWED_HOSTS:-}
+      # No API key here on purpose: every MCP client sends its own person's key.
+    ports:
+      - "8100:8100"
+    depends_on:
+      procure-to-pay:
+        condition: service_healthy
+
+  procure-to-pay-agent:
+    image: procure-to-pay-agent
+    build:
+      context: .
+      dockerfile: docker/procure_to_pay_agent.Dockerfile
+    environment:
+      PROCURE_TO_PAY_API_URL: http://procure-to-pay:8000
+      PROCURE_TO_PAY_MCP_URL: http://procure-to-pay-mcp:8100/mcp
+      PROCURE_TO_PAY_PUBLIC_URL: ${PROCURE_TO_PAY_PUBLIC_URL:-http://localhost:8000}
+      AGENT_SESSION_SECRET_KEY: ${AGENT_SESSION_SECRET_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      AGENT_TEXT_PROVIDER: ${AGENT_TEXT_PROVIDER:-groq}
+      AGENT_TEXT_MODEL: ${AGENT_TEXT_MODEL:-openai/gpt-oss-120b}
+      AGENT_VISION_MODEL: ${AGENT_VISION_MODEL:-qwen2.5-vl-7b-instruct}
+      LM_STUDIO_BASE_URL: ${LM_STUDIO_BASE_URL:-}
+      # Inside a container "localhost" is the container itself: this makes a localhost LM Studio address
+      # mean the computer Docker runs on (host.docker.internal).
+      AGENT_RUNS_IN_DOCKER: "1"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8200:8200"
+    depends_on:
+      procure-to-pay-mcp:
+        condition: service_healthy
+
+volumes:
+  procure-to-pay-database-data:

@@ -1,0 +1,14 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Secrets and local runtime files: never committed
+.env
+var/
+
+# Editor and OS clutter
+.DS_Store
+.superpowers/

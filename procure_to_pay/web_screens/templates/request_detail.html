@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_parts.html" import chip, citation, hidden_token with context %}
+{% block content %}
+  <div class="grid-2">
+    <div>
+      <div class="card">
+        <div class="card-head"><h2>{{ row.type_label }} {{ chip(item.status) }}</h2><span class="muted small">{{ item.target_reference }}</span></div>
+        <dl class="facts">
+          <dt>Asked by</dt><dd>{{ item.requested_by }} <span class="muted">on {{ item.requested_at|as_date }}</span></dd>
+          <dt>Through</dt><dd>{{ item.requested_via }}{% if item.agent_name %} · AI agent <b>{{ item.agent_name }}</b>{% endif %}{% if item.run_id %} · run <a href="/audit-log?kpi=all&amp;run_id={{ item.run_id|urlencode }}" title="Every step and call of this run, in the audit log"><code>{{ item.run_id }}</code></a>{% endif %}</dd>
+          <dt>Why</dt><dd>{{ item.reason or "—" }}</dd>
+          <dt>Rules cited</dt><dd>{% for text in item.policy_citations %}{{ citation(text) }}{% else %}—{% endfor %}</dd>
+          <dt>Who may decide</dt><dd>{{ item.can_be_decided_by|join(" or ") }}, signed in here, not the person who asked</dd>
+          {% if item.decided_by %}<dt>Decided by</dt><dd>{{ item.decided_by }} on {{ item.decided_at|as_date }}{% if item.decision_note %}: “{{ item.decision_note }}”{% endif %}</dd>
+          <dt>Result</dt><dd>{{ item.result_summary }}</dd>{% endif %}
+        </dl>
+      </div>
+      <div class="card">
+        <h2>{{ "What would change" if item.status == "pending" else "What was asked" }}</h2>
+        <div class="grid-halves">
+          <div><h3>Proposed</h3><dl class="facts">{% for label, value in proposed_facts %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></div>
+          {% if previous_facts %}<div><h3>Before</h3><dl class="facts">{% for label, value in previous_facts %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl></div>{% endif %}
+        </div>
+        {% if proposed_lines %}
+          <h3>Lines</h3>
+          <table><thead><tr>{% for key in proposed_lines[0].keys() %}<th>{{ key|label }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for line in proposed_lines %}<tr>{% for value in line.values() %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+        {% endif %}
+      </div>
+      {% if checks %}
+      <div class="card">
+        <h2>Checks the system ran {% if item.status == "pending" %}<span class="muted small">(re-run now; they run again on approval)</span>{% endif %}</h2>
+        {% include "_check_cards.html" %}
+      </div>
+      {% endif %}
+    </div>
+    <div>
+      {% if may_decide %}
+      <div class="card">
+        <h2>Your decision</h2>
+        <form method="post" action="/approvals/{{ item.request_id }}/decide">
+          {{ hidden_token() }}
+          <div class="field"><label for="note">Note <span class="muted small">(required to reject)</span></label>
+            <textarea id="note" name="note" rows="3" maxlength="1000" placeholder="e.g. Checked against the supplier's letter dated 17 Dec"></textarea></div>
+          <div class="actions" style="margin-top:10px">
+            <button class="button primary" type="submit" name="decision" value="approve">Approve</button>
+            <button class="button danger" type="submit" name="decision" value="reject">Reject</button>
+          </div>
+          <p class="muted small">Approving makes the change now, after checking it again. Rejecting changes nothing.</p>
+        </form>
+      </div>
+      {% elif item.status == "pending" %}
+      <div class="card">{% for action in row._actions %}<span class="lock">🔒 {{ action.lock }}</span>{% endfor %}</div>
+      {% endif %}
+      <div class="card">
+        <h2>History</h2>
+        <ul class="timeline">
+          {% for event in events|reverse %}
+            <li class="{{ event.outcome }}">{{ event.occurred_at|as_date }} · <b>{{ event.action }}</b> by {{ event.actor_employee_code or "?" }}
+              {% if event.outcome != "success" %}{{ chip(event.outcome) }}{% endif %}</li>
+          {% else %}<li>{{ item.requested_at|as_date }} · asked by {{ item.requested_by }}</li>{% endfor %}
+        </ul>
+      </div>
+      <a href="/approvals">← Back to approvals</a>
+    </div>
+  </div>
+{% endblock %}

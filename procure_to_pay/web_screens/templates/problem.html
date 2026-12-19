@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block content %}
+  <div class="card">
+    <p style="margin-top:0">{{ message }}</p>
+    {% if hint %}<p class="muted">{{ hint }}</p>{% endif %}
+    <div class="actions">{% if back_address %}<a class="button" href="{{ back_address }}">← Back</a>{% endif %}<a class="button primary" href="/">Dashboard</a></div>
+  </div>
+{% endblock %}

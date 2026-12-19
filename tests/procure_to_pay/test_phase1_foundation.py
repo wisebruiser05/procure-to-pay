@@ -1,0 +1,49 @@
+"""Phase 1 - foundation: the database is built by the migrations, the audit log cannot be rewritten,
+and the system answers its health check."""
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import DBAPIError
+
+from procure_to_pay.database.connection import database_session, get_engine
+from procure_to_pay.database.tables import AuditEvent, Base
+from procure_to_pay.main import create_application
+
+
+def test_migrations_create_every_table_defined_in_the_code():
+    tables_in_database = set(inspect(get_engine()).get_table_names())
+    tables_in_code = set(Base.metadata.tables)
+    assert tables_in_code <= tables_in_database
+    assert "alembic_version" in tables_in_database
+
+
+def test_vector_extension_is_installed_for_document_search():
+    with database_session() as session:
+        installed = session.execute(text("SELECT 1 FROM pg_extension WHERE extname = 'vector'")).scalar()
+    assert installed == 1
+
+
+def test_audit_log_accepts_new_rows_but_refuses_changes_and_deletions():
+    with database_session() as session:
+        event = AuditEvent(event_type="test", action="write a row", channel="screen", details={})
+        session.add(event)
+        session.flush()
+        event_id = event.id
+
+    with pytest.raises(DBAPIError, match="append-only"):
+        with database_session() as session:
+            session.execute(text("UPDATE audit_events SET action = 'rewritten' WHERE id = :id"), {"id": event_id})
+
+    with pytest.raises(DBAPIError, match="append-only"):
+        with database_session() as session:
+            session.execute(text("DELETE FROM audit_events WHERE id = :id"), {"id": event_id})
+
+    with database_session() as session:
+        assert session.get(AuditEvent, event_id).action == "write a row"
+
+
+def test_health_check_reports_healthy_when_the_database_answers():
+    response = TestClient(create_application()).get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "healthy", "database": "reachable"}

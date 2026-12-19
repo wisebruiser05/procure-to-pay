@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card" style="max-width:860px">
+    <div class="card-head"><h2>{{ section.heading }}</h2>
+      <a class="button small" href="/documents/{{ section.file_name }}/file" target="_blank" rel="noopener">Open the PDF</a></div>
+    <pre class="document-text">{{ section.text }}</pre>
+    <p class="muted small" style="margin-bottom:0">Cite as <code>{{ section.citation }}</code></p>
+  </div>
+  <a href="/documents">← All documents</a>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+  <form class="card toolbar" method="get" role="search">
+    <input type="search" name="question" value="{{ question }}" placeholder="Ask in plain words, e.g. “how far may the invoice price differ from the PO?”" aria-label="Question" style="flex:1">
+    <select name="file_name" aria-label="Which document">
+      <option value="">All documents</option>
+      {% for document in policies + contracts %}<option value="{{ document.file_name }}" {{ 'selected' if file_name == document.file_name }}>{{ document.title }}</option>{% endfor %}
+    </select>
+    <button class="button primary" type="submit">Search</button>
+  </form>
+  {% if problem %}<div class="flash error">{{ problem }}</div>{% endif %}
+  {% if searched and not problem %}
+  <div class="card">
+    <h2>Answers for “{{ question }}”</h2>
+    {% for hit in hits %}
+      <div style="padding:10px 0;border-bottom:1px solid var(--soft-line)">
+        <a class="cite" href="/documents/{{ hit.file_name }}/sections/{{ hit.section_id }}">{{ hit.citation }}</a>
+        <b>{{ hit.heading }}</b> <span class="muted small">· match {{ (hit.relevance * 100)|round|int }}%</span>
+        <div class="small" style="margin-top:4px">{{ hit.text[:420] }}{{ "…" if hit.text|length > 420 }}</div>
+      </div>
+    {% else %}<p class="muted">Nothing in the company documents answers this closely. Try other words, or open the documents below.</p>{% endfor %}
+  </div>
+  {% endif %}
+  <div class="grid-halves">
+    {% for heading, group in (("Policies", policies), ("Supplier contracts", contracts)) %}
+    <div class="card">
+      <h2>{{ heading }}</h2>
+      <table><tbody>{% for document in group %}
+        <tr><td><b>{{ document.title }}</b><div class="muted small">{{ document.file_name }} · {{ document.sections }} sections</div></td>
+          <td style="text-align:right;white-space:nowrap"><a class="button small" href="/documents/{{ document.file_name }}/file" target="_blank" rel="noopener">Open PDF</a></td></tr>
+      {% else %}<tr><td class="empty">Not indexed yet: the system indexes them at start-up.</td></tr>{% endfor %}</tbody></table>
+    </div>
+    {% endfor %}
+  </div>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_parts.html" import chip, post_button, hidden_token with context %}
+{% block content %}
+  {% if secret %}
+  <div class="card" style="border-color:var(--teal)">
+    <h2>{{ secret.what }}</h2>
+    <div class="secret-once" id="secret-value">{{ secret.value }}</div>
+    <div class="actions" style="margin-top:8px"><button class="button small" type="button" data-copy="secret-value">Copy</button></div>
+    <p class="small" style="margin-bottom:0"><b>Shown once.</b> It is not stored anywhere it can be read back; if lost, make a new one. {{ secret.advice }}</p>
+  </div>
+  {% endif %}
+  {% if problem %}<div class="flash error" role="alert">{{ problem }}</div>{% endif %}
+
+  <div class="card flush">
+    <div class="card-head" style="padding:14px 16px 0"><h2>People</h2></div>
+    <table>
+      <thead><tr><th>Code</th><th>Name</th><th>Username</th><th>Role</th><th>Last signed in</th><th>Status</th><th></th></tr></thead>
+      <tbody>{% for person in people %}
+        <tr class="{{ 'dim' if not person.is_active }}"><td>{{ person.employee_code }}</td><td><b>{{ person.full_name }}</b><div class="muted small">{{ person.job_title }}</div></td>
+          <td><code>{{ person.username }}</code></td><td>{{ person.role }}</td><td>{{ person.last_signed_in_at|as_date }}</td>
+          <td>{{ chip("active" if person.is_active else "blocked", "Active" if person.is_active else "Deactivated") }}</td>
+          <td class="actions">
+            {{ post_button("/admin/users/" ~ person.id ~ "/reset-password", "Reset password", "", "Make a new temporary password for " ~ person.full_name ~ "?") }}
+            {% if person.id != me.user_id %}
+              {% if person.is_active %}{{ post_button("/admin/users/" ~ person.id ~ "/deactivate", "Deactivate", "danger", "Deactivate " ~ person.full_name ~ "? They will not be able to sign in, and their API keys stop working.") }}
+              {% else %}{{ post_button("/admin/users/" ~ person.id ~ "/activate", "Activate") }}{% endif %}
+            {% endif %}
+          </td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+
+  <div class="card flush" id="keys">
+    <div class="card-head" style="padding:14px 16px 0"><h2>API keys</h2><span class="muted small">For programs: the MCP server's clients and the AP agents</span></div>
+    <table>
+      <thead><tr><th>Label</th><th>Acts for</th><th>Starts with</th><th>Made</th><th>Last used</th><th>Status</th><th></th></tr></thead>
+      <tbody>{% for key in keys %}
+        {% set owner = names.get(key.user_id) %}
+        <tr class="{{ 'dim' if key.revoked_at }}"><td><b>{{ key.label }}</b></td><td>{{ owner.full_name if owner else "?" }} <span class="muted small">{{ owner.role if owner else "" }}</span></td>
+          <td><code>{{ key.key_prefix }}…</code></td><td>{{ key.created_at|as_date }}</td><td>{{ key.last_used_at|as_date }}</td>
+          <td>{{ chip("blocked", "Revoked") if key.revoked_at else chip("active", "In use") }}</td>
+          <td>{% if not key.revoked_at %}{{ post_button("/admin/api-keys/" ~ key.id ~ "/revoke", "Revoke", "danger", "Revoke " ~ key.label ~ "? Programs using it will be refused at once.") }}{% endif %}</td></tr>
+      {% else %}<tr><td colspan="7" class="empty">No API keys yet.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+
+  <div class="grid-halves">
+    <form class="card" method="post" action="/admin/users">
+      {{ hidden_token() }}
+      <h2>Add a person</h2>
+      <div class="form-grid">
+        <div class="field"><label for="full_name" class="required">Full name</label><input id="full_name" name="full_name" value="{{ values.get('full_name', '') }}" required></div>
+        <div class="field"><label for="new_username" class="required">Username</label><input id="new_username" name="username" value="{{ values.get('username', '') }}" placeholder="e.g. kiran.patil" required></div>
+        <div class="field"><label for="role" class="required">Role</label><select id="role" name="role">{% for role in roles %}<option {{ 'selected' if values.get('role') == role }}>{{ role }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="job_title">Job title</label><input id="job_title" name="job_title" value="{{ values.get('job_title', '') }}"></div>
+        <div class="field wide"><label for="email">Work e-mail</label><input id="email" name="email" type="email" value="{{ values.get('email', '') }}"></div>
+      </div>
+      <button class="button primary" type="submit" style="margin-top:12px">Create account</button>
+      <p class="muted small" style="margin-bottom:0">A temporary password is shown once on the next page.</p>
+    </form>
+    <form class="card" method="post" action="/admin/api-keys">
+      {{ hidden_token() }}
+      <h2>Make an API key</h2>
+      <div class="field"><label for="user_id" class="required">Acts for</label>
+        <select id="user_id" name="user_id">{% for person in people if person.is_active %}<option value="{{ person.id }}" {{ 'selected' if values.get('user_id')|string == person.id|string }}>{{ person.full_name }} ({{ person.role }})</option>{% endfor %}</select></div>
+      <div class="field" style="margin-top:10px"><label for="label" class="required">Label: where it is used</label>
+        <input id="label" name="label" value="{{ values.get('label', '') }}" placeholder="e.g. Asha - Claude Code" required maxlength="120"></div>
+      <button class="button primary" type="submit" style="margin-top:12px">Make key</button>
+      <p class="muted small" style="margin-bottom:0">The program gets exactly this person's role. Keys can ask for changes, never approve them.</p>
+    </form>
+  </div>
+{% endblock %}

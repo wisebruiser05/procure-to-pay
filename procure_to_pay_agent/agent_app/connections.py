@@ -1,0 +1,36 @@
+"""connections.py - how the agent page reaches the application, the MCP server and the models.
+
+The real app uses the network and the models from .env. The tests hand in the application and the MCP
+server running inside the test, and scripted models, so the very same page code is tested."""
+
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass
+
+import httpx
+
+from procure_to_pay_agent.harness.audit_steps import ApplicationStepRecorder
+from procure_to_pay_agent.harness.mcp_connection import CompanySystem
+from procure_to_pay_agent.harness.run_limits import RunBudget
+from procure_to_pay_agent.model_clients import make_text_model, make_vision_model
+from procure_to_pay_agent.settings import AgentSettings
+
+
+@dataclass
+class Connections:
+    application_transport: httpx.AsyncBaseTransport | None = None  # None: the real network
+    mcp_client_factory: Callable | None = None  # None: the real network
+    text_model: Callable[[AgentSettings], object] = make_text_model
+    vision_model: Callable[[AgentSettings], object] = make_vision_model
+    lifespan: Callable[[], AbstractAsyncContextManager] | None = None  # something to start with the page
+    first_wait_seconds: float = 3.0  # a run that finishes this fast is shown at once; else the page refreshes
+
+    def application(self, settings: AgentSettings) -> httpx.AsyncClient:
+        return httpx.AsyncClient(base_url=settings.application_url, transport=self.application_transport, timeout=15)
+
+    def company(self, settings: AgentSettings, agent_key: str, run_id: str, budget: RunBudget) -> CompanySystem:
+        extra = {"http_client_factory": self.mcp_client_factory} if self.mcp_client_factory else {}
+        return CompanySystem(settings.mcp_url, agent_key, run_id, budget, **extra)
+
+    def recorder(self, settings: AgentSettings, agent_key: str, run_id: str) -> ApplicationStepRecorder:
+        return ApplicationStepRecorder(settings.application_url, agent_key, run_id, transport=self.application_transport)

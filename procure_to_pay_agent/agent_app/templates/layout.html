@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% block refresh %}{% endblock %}
+  <title>Procure-to-Pay agent</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/agent.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><img src="/static/logo.svg" class="logo" alt=""> <span>Procure-to-Pay agent</span></div>
+    {% block account %}{% endblock %}
+  </header>
+  <main>
+    {% if message %}<p class="message error" role="alert">{{ message }}</p>{% endif %}
+    {% if note %}<p class="message note" role="status">{{ note }}</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer>Synthetic demo data · Acme Manufacturing Pvt Ltd · every step is written to the Audit log</footer>
+</body>
+</html>

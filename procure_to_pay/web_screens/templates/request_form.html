@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_parts.html" import citation, hidden_token with context %}
+{% block content %}
+  {% if problem %}<div class="flash error" role="alert"><b>Not sent:</b> {{ problem }}</div>{% endif %}
+  {% if intro %}<div class="notice">{{ intro }}</div>{% endif %}
+  {% if chooser %}{# step 1: pick the supplier / purchase order the rest of the form depends on #}
+    <form method="get" class="card toolbar">
+      <label for="chooser"><b>{{ chooser.label }}</b></label>
+      <select id="chooser" name="{{ chooser.name }}" data-auto-submit>
+        <option value="">Choose…</option>
+        {% for value, text in chooser.options %}<option value="{{ value }}" {{ 'selected' if value == chooser.value }}>{{ text }}</option>{% endfor %}
+      </select>
+      <button class="button" type="submit">Continue</button>
+    </form>
+  {% endif %}
+  {% if fields or lines %}
+  <form method="post" class="card">
+    {{ hidden_token() }}
+    {% for name, value in hidden.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    {% if fields %}<div class="form-grid">
+      {% for field in fields %}
+        <div class="field {{ 'wide' if field.wide }}">
+          <label for="f-{{ field.name }}" class="{{ 'required' if field.required }}">{{ field.label }}</label>
+          {% set current = values.get(field.name, field.value)|default("", true) %}
+          {% if field.type == "select" %}
+            <select id="f-{{ field.name }}" name="{{ field.name }}" {{ 'required' if field.required }}>
+              {% for value, text in field.options %}<option value="{{ value }}" {{ 'selected' if value|string == current|string }}>{{ text }}</option>{% endfor %}
+            </select>
+          {% elif field.type == "textarea" %}
+            <textarea id="f-{{ field.name }}" name="{{ field.name }}" rows="3" maxlength="1000" {{ 'required' if field.required }}>{{ current }}</textarea>
+          {% else %}
+            <input id="f-{{ field.name }}" name="{{ field.name }}" type="{{ field.type or 'text' }}" value="{{ current }}"
+                   {% if field.step %}step="{{ field.step }}"{% endif %} {% if field.pattern %}pattern="{{ field.pattern }}"{% endif %}
+                   {% if field.max %}max="{{ field.max }}"{% endif %} {{ 'required' if field.required }} autocomplete="off">
+          {% endif %}
+          {% if field.help %}<span class="help">{{ field.help }}</span>{% endif %}
+        </div>
+      {% endfor %}
+    </div>{% endif %}
+    {% if lines %}
+      <h3>{{ lines.title }}</h3>
+      <div class="card flush"><table class="lines">
+        <thead><tr>{% for heading in lines.headings %}<th scope="col">{{ heading }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for row in lines.rows %}
+          <tr>
+            {% for text in row.cells %}<td>{{ text }}</td>{% endfor %}
+            {% for input in row.inputs %}
+              <td><input name="{{ input.name }}[]" value="{{ input.value }}" type="{{ input.type or 'number' }}" step="{{ input.step or 'any' }}"
+                         min="0" aria-label="{{ input.label }}"></td>
+            {% endfor %}
+            {% for name, value in row.hidden.items() %}<input type="hidden" name="{{ name }}[]" value="{{ value }}">{% endfor %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% if lines.help %}<p class="muted small">{{ lines.help }}</p>{% endif %}
+    {% endif %}
+    {% if citations %}<p class="small muted">Rules this request follows: {% for text in citations %}{{ citation(text) }}{% endfor %}</p>{% endif %}
+    <div class="actions" style="margin-top:14px">
+      <button class="button primary" type="submit">{{ submit_label|default("Send for approval") }}</button>
+      <a class="button" href="{{ cancel_address|default('/') }}">Cancel</a>
+    </div>
+    <p class="small muted" style="margin-bottom:0">{{ footnote|default("Nothing changes until a second person approves this request on the Approvals page.") }}</p>
+  </form>
+  {% endif %}
+{% endblock %}

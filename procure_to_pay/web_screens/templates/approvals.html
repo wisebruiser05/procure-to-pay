@@ -1,0 +1,19 @@
+{% extends "list_page.html" %}
+{% block above_list %}
+  {% if payments %}
+  <div class="card">
+    <div class="card-head"><h2>Invoices waiting for your payment approval</h2>
+      <span class="muted small">Above ₹5,00,000 two different Managers must approve (ap-policy.pdf §AP-7.6)</span></div>
+    <table>
+      <thead><tr><th>Invoice</th><th>Supplier</th><th class="money">Total</th><th>Due</th><th>Step</th><th></th></tr></thead>
+      <tbody>{% for item in payments %}
+        <tr><td><a href="/invoices/{{ item.invoice_id }}"><b>{{ item.invoice_number }}</b></a></td><td>{{ item.supplier_name }}</td>
+          <td class="money">{{ item.total_amount|money }}</td><td>{{ item.due_date|as_date }}</td>
+          <td><span class="chip approved">{{ item.step }}</span></td>
+          <td><a class="button small primary" href="/invoices/{{ item.invoice_id }}">Review and decide</a></td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+  <h3>Change requests</h3>
+  {% endif %}
+{% endblock %}

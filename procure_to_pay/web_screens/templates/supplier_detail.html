@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_parts.html" import chip, citation with context %}
+{% block content %}
+  {% if pending %}<div class="notice">Waiting for approval: {% for item in pending %}<a href="/approvals/{{ item.request_id }}">#{{ item.request_id }} {{ item.summary }}</a>{{ ", " if not loop.last }}{% endfor %}</div>{% endif %}
+  {% if supplier.bank_changed_recently %}<div class="notice">⚠ Bank account changed on {{ supplier.bank.changed_at|as_date }}: invoices are flagged for 30 days ({{ citation("supplier-master-data-policy.pdf §SM-4.4") }}).</div>{% endif %}
+  {% if may_request %}<div class="actions" style="margin-bottom:14px">
+    <a class="button" href="/suppliers/{{ supplier.supplier_id }}/edit">Change details or status</a>
+    <a class="button" href="/suppliers/{{ supplier.supplier_id }}/bank">Change bank account</a>
+    {% if supplier.status == "active" %}<a class="button primary" href="/purchase-orders/new?supplier_id={{ supplier.supplier_id }}">+ New purchase order</a>{% endif %}
+  </div>{% endif %}
+  <div class="grid-2">
+    <div>
+      <div class="card">
+        <div class="card-head"><h2>Contract items and agreed prices</h2>
+          {% if supplier.contract_document %}<a href="/documents/{{ supplier.contract_document }}/sections/3.1">{{ supplier.contract_document }} §3.1 →</a>{% endif %}</div>
+        <table>
+          <thead><tr><th>Item</th><th>Description</th><th>Unit</th><th>HSN</th><th>GST</th><th class="money">Agreed price</th></tr></thead>
+          <tbody>{% for item in supplier["items"] %}
+            <tr><td><code>{{ item.item_code }}</code></td><td>{{ item.description }}</td><td>{{ item.unit }}</td><td>{{ item.hsn_code }}</td>
+              <td>{{ item.gst_rate_percent }}%</td><td class="money">{{ item.agreed_unit_price|money }}</td></tr>
+          {% else %}<tr><td colspan="6" class="empty">No contract items.</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Purchase orders</h2>
+        <table><thead><tr><th>PO</th><th>Order date</th><th class="money">Before GST</th><th>Status</th></tr></thead>
+          <tbody>{% for order in orders %}<tr><td><a href="/purchase-orders/{{ order.po_number }}">{{ order.po_number }}</a></td><td>{{ order.order_date|as_date }}</td>
+            <td class="money">{{ order.total_before_tax|money }}</td><td>{{ chip(order.status) }}</td></tr>
+          {% else %}<tr><td colspan="4" class="empty">No orders yet.</td></tr>{% endfor %}</tbody></table>
+      </div>
+      <div class="card">
+        <h2>Recent invoices</h2>
+        <table><thead><tr><th>Invoice</th><th>Date</th><th class="money">Total</th><th>Status</th></tr></thead>
+          <tbody>{% for invoice in recent_invoices %}<tr><td><a href="/invoices/{{ invoice.invoice_id }}">{{ invoice.invoice_number }}</a></td><td>{{ invoice.invoice_date|as_date }}</td>
+            <td class="money">{{ invoice.total_amount|money }}</td><td>{{ chip(invoice.status) }}</td></tr>
+          {% else %}<tr><td colspan="4" class="empty">No invoices yet.</td></tr>{% endfor %}</tbody></table>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Master data {{ chip(supplier.status) }}</h2>
+        <dl class="facts">
+          {% if supplier.status_reason %}<dt>Status reason</dt><dd>{{ supplier.status_reason }}</dd>{% endif %}
+          <dt>GSTIN</dt><dd><code>{{ supplier.gstin }}</code></dd>
+          <dt>PAN</dt><dd><code>{{ supplier.pan }}</code></dd>
+          <dt>State</dt><dd>{{ supplier.state }}</dd>
+          <dt>Address</dt><dd>{{ supplier.address }}</dd>
+          <dt>Payment terms</dt><dd>{{ supplier.payment_terms_days }} days</dd>
+          <dt>Open orders</dt><dd>{{ supplier.open_purchase_orders }}</dd>
+        </dl>
+      </div>
+      <div class="card">
+        <h2>Contact</h2>
+        <dl class="facts"><dt>Name</dt><dd>{{ supplier.contact.name }}</dd><dt>Phone</dt><dd>{{ supplier.contact.phone }}</dd>
+          <dt>Email</dt><dd>{{ supplier.contact.email }}</dd></dl>
+      </div>
+      <div class="card">
+        <h2>Bank account</h2>
+        <dl class="facts"><dt>Bank</dt><dd>{{ supplier.bank.bank_name }}</dd><dt>Account</dt><dd><code>{{ masked_account }}</code></dd>
+          <dt>IFSC</dt><dd><code>{{ supplier.bank.ifsc }}</code></dd><dt>Verified</dt><dd>{{ supplier.bank.verified_at|as_date }}</dd>
+          <dt>Last changed</dt><dd>{{ supplier.bank.changed_at|as_date }}</dd></dl>
+        <p class="muted small" style="margin-bottom:0">Only the last four digits are shown on screen.</p>
+      </div>
+    </div>
+  </div>
+{% endblock %}
