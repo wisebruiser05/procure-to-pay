@@ -46,6 +46,7 @@ CASE_STATUSES = ("waiting", "on_hold", "exception", "duplicate", "approved", "re
 NEXT_STEP = {"waiting": "Manager to decide", "on_hold": "Waiting for the goods, a credit note or a corrected invoice",
              "exception": "Returned to the supplier for a corrected invoice", "duplicate": "Never to be paid",
              "rejected": "Returned to the Analyst", "approved": "", "ready_for_approval": "Manager to approve"}
+SETTLED = ("approved", "duplicate")
 MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 CASES_PER_PAGE = 25
 
@@ -136,13 +137,16 @@ def _history(session: Session, requests: list[ChangeRequest], invoice: Invoice |
 
 
 def _goods_receipt_requests(session: Session, invoice: Invoice, since: datetime) -> list[ChangeRequest]:
-    """Goods arriving for this invoice's order while it was open belong to its story."""
+    """Goods arriving for this invoice's order while it was open belong to its story. Once it is settled
+    (approved or a duplicate), later deliveries on the same order belong to other invoices."""
     if not invoice.po_number:
         return []
-    return list(session.scalars(select(ChangeRequest).where(
+    query = select(ChangeRequest).where(
         ChangeRequest.request_type == ChangeRequestType.RECORD_GOODS_RECEIPT,
-        ChangeRequest.target_reference == invoice.po_number, ChangeRequest.requested_at >= since,
-        ChangeRequest.requested_at <= invoice.updated_at)))
+        ChangeRequest.target_reference == invoice.po_number, ChangeRequest.requested_at >= since)
+    if invoice.status in SETTLED:
+        query = query.where(ChangeRequest.requested_at <= invoice.updated_at)
+    return list(session.scalars(query))
 
 
 def _order_and_receipts(session: Session, po_number: str | None) -> tuple[dict | None, list[dict]]:

@@ -84,6 +84,12 @@ def status_tone(status) -> str:
     return STATUS_TONES.get(status or "", "plain")
 
 
+def client_name(agent_name) -> str:
+    """The tool a request came through over MCP, as people call it."""
+    return {"claude-code": "Claude Code", "vscode": "VS Code", "claude-desktop": "Claude Desktop"}.get(
+        agent_name or "", agent_name or "an MCP client")
+
+
 def initials(full_name: str | None) -> str:
     """RS for Ravi Shah: the round badge in the sidebar."""
     return "".join(part[0] for part in (full_name or "").split()[:2]).upper()
@@ -92,5 +98,6 @@ def initials(full_name: str | None) -> str:
 def install(environment) -> None:
     """Make these available in every template."""
     environment.filters.update(rupees=rupees, short_rupees=short_rupees, day=day, when=when,
-                               status_label=status_label, status_tone=status_tone, initials=initials)
+                               status_label=status_label, status_tone=status_tone, initials=initials,
+                               client_name=client_name)
     environment.globals.update(request_kinds=REQUEST_KINDS)

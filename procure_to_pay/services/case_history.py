@@ -22,6 +22,7 @@ from procure_to_pay.database.tables import AuditEvent
 STATUS_WORDS = {"ready_for_approval": "Ready for approval", "on_hold": "On hold", "duplicate": "Duplicate",
                 "exception": "Exception", "approved": "Approved"}
 PROPOSAL_TONE = {"ready for approval": "done", "on hold": "warn", "duplicate": "bad", "exception": "bad"}
+CLIENT_NAMES = {"claude-code": "Claude Code", "vscode": "VS Code", "claude-desktop": "Claude Desktop"}
 LOOK_UPS = {
     "GET /api/v1/purchase-orders/{po_number}": "Agent looked up {target}",
     "GET /api/v1/purchase-orders/{po_number}/goods-receipts": "Agent looked up the goods receipts for {target}",
@@ -29,6 +30,11 @@ LOOK_UPS = {
     "GET /api/v1/suppliers/{supplier_id}/contract-prices/{item_code}": "Agent read the contract price ({target})",
     "POST /api/v1/invoices/find-duplicates": "Agent searched for duplicates",
 }
+
+
+def client_name(agent_name: str | None) -> str:
+    """The tool a request came through over MCP: 'VS Code', 'Claude Code', or its own name."""
+    return CLIENT_NAMES.get(agent_name or "", agent_name or "an MCP client")
 
 
 def masked_person(role: str | None, full_name: str | None, employee_code: str | None) -> str:
@@ -101,15 +107,15 @@ def sentence(event: AuditEvent, names: dict[str, str]) -> dict | None:
 
     if event.event_type == "change_requested":
         request_id, summary, reason = details.get("request_id"), details.get("summary") or "", details.get("reason")
+        via = f" through {client_name(agent)}" if event.channel == "mcp" else ""
         if step == "request record_invoice":
-            via = " through Claude Code" if event.channel == "mcp" and agent == "claude-code" else ""
             return {**say(f"Sent for approval by {who}{via} (request #{request_id})", "info", reason), "who": who}
         if step == "request update_invoice_status":
             change = summary.split(": ", 1)[-1]
-            return {**say(f"Status change asked by {who}: {change}", "info", reason), "who": who}
+            return {**say(f"Status change asked by {who}{via}: {change}", "info", reason), "who": who}
         if step == "request record_goods_receipt":
-            return {**say(f"Goods receipt asked by {who}", "info", summary), "who": who}
-        return {**say(f"Asked by {who}: {summary}", "info", reason), "who": who}
+            return {**say(f"Goods receipt asked by {who}{via}", "info", summary), "who": who}
+        return {**say(f"Asked by {who}{via}: {summary}", "info", reason), "who": who}
 
     if event.event_type == "request_decided":
         request_id = details.get("request_id")

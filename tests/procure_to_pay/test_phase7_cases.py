@@ -176,3 +176,16 @@ def test_the_dashboard_figures_follow_the_role(client):
                                                           "Blocked suppliers"]
     assert manager["value_by_supplier"] and all(row["total_amount"] for row in manager["value_by_supplier"])
     assert len(manager["recent_cases"]) == 8
+
+
+def test_a_request_from_an_mcp_client_joins_the_open_case_and_names_the_client(client):
+    """Neha asks for the goods receipt from VS Code while GFP-INV-3301 is still on hold: its case shows it at
+    once, and says which tool the request came through."""
+    asked = client.post("/api/v1/requests", json={
+        "request_type": "record_goods_receipt", "reason": "Delivery checked in at Stores - Pune.",
+        "values": {"po_number": "PO-1010", "lines": [{"item_code": "CTN-S", "quantity_received": 2000},
+                                                     {"item_code": "LBL-SHP-500", "quantity_received": 20}]}},
+        headers=mcp_headers(PROCUREMENT, **{"X-Agent-Name": "vscode"}))
+    assert asked.status_code == 201, asked.text
+    story = history_text(case(client, key_of(client, "GFP-INV-3301", "on_hold")))
+    assert "Goods receipt asked by Procurement N••• K••• (EMP-101) through VS Code" in story

@@ -14,7 +14,7 @@
       <div><strong><a href="{{ item.case_link }}">#{{ item.request_id }} · {{ item.summary }}</a></strong></div>
       <span class="chip small info">{{ request_kinds.get(item.request_type, item.request_type) }}</span>
     </div>
-    <p class="muted small">Asked by {{ item.requested_by }}{% if item.agent_name %} with the agent{% endif %} · {{ item.requested_at | when }}</p>
+    <p class="muted small">Asked by {{ item.requested_by }}{% if item.requested_via == "mcp" %} through {{ item.agent_name | client_name }}{% elif item.agent_name %} with the agent{% endif %} · {{ item.requested_at | when }}</p>
     {% if item.reason %}<p>{{ item.reason }}</p>{% endif %}
     {% for citation in item.policy_citations or [] %}<span class="cite">{{ citation }}</span>{% endfor %}
     {% if may_decide %}

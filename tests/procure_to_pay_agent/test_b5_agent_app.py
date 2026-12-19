@@ -356,6 +356,20 @@ def test_the_manager_rejects_with_a_reason(application):
         assert f'id="request-{request_id}"' not in rejected.text and "Wrong PO quoted" in rejected.text
 
 
+def test_approvals_say_which_tool_a_request_came_through(application):
+    asked = TestClient(application).post("/api/v1/requests", json={
+        "request_type": "record_goods_receipt", "reason": "Delivery checked in at Stores - Pune.",
+        "values": {"po_number": "PO-1010", "lines": [{"item_code": "CTN-S", "quantity_received": 2000}]}},
+        headers=mcp_headers("EMP-101", **{"X-Agent-Name": "vscode"}))
+    assert asked.status_code == 201, asked.text
+    client, _ = agent_page(application)
+    with client:
+        log_in(client, RAVI)
+        queue = client.get("/approvals").text
+        item = queue[queue.index(f'id="request-{asked.json()['request_id']}"'):]
+        assert "Asked by Neha Kulkarni through VS Code" in item[:900]
+
+
 # --------------------------------------------------------------------------- suppliers and orders
 
 def test_suppliers_orders_and_receipts_can_be_browsed(application):
