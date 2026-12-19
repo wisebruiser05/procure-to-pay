@@ -4,7 +4,7 @@ Errors always have the same shape, so programs (and the MCP server) can pass the
 
     {"error": "<a sentence a person can read>", "kind": "<one word>"}
 
-    401 not_signed_in   no key, or not one of the two program keys
+    401 invalid_key     no key, or not one of the two program keys
     403 refused         the person acting may not do this (role, maker-checker), or the MCP key tried
                         something only the agent page may do (approve, reject, read the audit log)
     404 not_found       no such supplier, invoice, request, document ...
@@ -50,8 +50,8 @@ def readable_validation_problem(error: RequestValidationError) -> str:
 
 def install_error_answers(application: FastAPI) -> None:
     @application.exception_handler(MissingOrInvalidKey)
-    async def not_signed_in(request: Request, problem: MissingOrInvalidKey):
-        return error_answer(request, 401, "not_signed_in", str(problem))
+    async def invalid_key(request: Request, problem: MissingOrInvalidKey):
+        return error_answer(request, 401, "invalid_key", str(problem))
 
     @application.exception_handler(NotAllowed)
     async def refused(request: Request, problem: NotAllowed):

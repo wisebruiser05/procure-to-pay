@@ -12,7 +12,6 @@ Who reads this file:
 The test scenarios S1 to S7 keep exactly the numbers they always had (POs, quantities, prices, dates).
 """
 
-from datetime import date, timedelta
 from decimal import Decimal
 
 from procure_to_pay.seed_data.gstin_numbers import STATE_NAMES, make_gstin
@@ -369,10 +368,6 @@ def build_invoice(po_number: str, invoice_number: str, invoice_date: str, quanti
         "subtotal": subtotal, **taxes, "total": subtotal + taxes["tax"],
         "payment_terms_days": seller["payment_terms_days"],
     }
-
-
-def due_date(invoice: dict) -> date:
-    return date.fromisoformat(invoice["invoice_date"]) + timedelta(days=invoice["payment_terms_days"])
 
 
 # ----------------------------------------------------------------- invoice history (already in the system)

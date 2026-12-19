@@ -16,7 +16,6 @@ from procure_to_pay.database.tables import CompanyDocument, DocumentChunk, Suppl
 from procure_to_pay.documents.text_embedding import embed_question
 from procure_to_pay.services.access_control import Actor, Permission, require
 from procure_to_pay.services.errors import BusinessRuleError, NotFound
-from procure_to_pay.settings import get_settings
 
 WEAKEST_RELEVANT_MATCH = 0.45  # cosine distance: 0 = same meaning; above this a section is not relevant
 MAXIMUM_RESULTS = 8
@@ -82,11 +81,3 @@ def get_contract_price(session: Session, actor: Actor, supplier_id: str, item_co
                     "quote": row.strip()}
     raise BusinessRuleError(f"Item {code} is not in the price schedule of {supplier.contract_document}.")
 
-
-def document_file_path(session: Session, actor: Actor, file_name: str):
-    """The PDF itself, for viewing or downloading (only files that are in the index)."""
-    require(actor, Permission.VIEW_RECORDS)
-    known = session.scalar(select(CompanyDocument.file_name).where(CompanyDocument.file_name == (file_name or "")))
-    if known is None:
-        raise NotFound(f"There is no company document '{file_name}'.")
-    return get_settings().company_documents_folder / known

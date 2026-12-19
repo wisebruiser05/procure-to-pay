@@ -9,7 +9,6 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -46,12 +45,6 @@ def search_documents(question: str = Query(..., max_length=500, examples=["How f
 def get_document_section(file_name: str, section_id: str, caller: Actor = Depends(api_caller),
                          session: Session = Depends(database_work)):
     return answer(document_search.get_document_section(session, caller, file_name, section_id))
-
-
-@router.get("/documents/{file_name}/file", tags=["documents"], summary="The PDF itself")
-def download_document(file_name: str, caller: Actor = Depends(api_caller), session: Session = Depends(database_work)):
-    path = document_search.document_file_path(session, caller, file_name)
-    return FileResponse(path, media_type="application/pdf", filename=path.name)
 
 
 @router.get("/suppliers/{supplier_id}/contract-prices/{item_code}", tags=["documents"],

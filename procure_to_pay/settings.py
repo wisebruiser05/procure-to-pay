@@ -5,7 +5,7 @@ such as the two keys are never committed to git. Each setting has a safe default
 except the two keys: without them the application refuses to start (see require_keys).
 """
 
-from datetime import date, datetime, time
+from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -29,10 +29,6 @@ class ProcureToPaySettings(BaseSettings):
     # Make each with:  python -c "import secrets; print(secrets.token_urlsafe(32))"
     mcp_key: str = ""
     page_key: str = ""
-
-    # The buyer company this system belongs to (fictional).
-    company_name: str = "Acme Manufacturing Pvt Ltd"
-    company_state_code: str = "27"  # Maharashtra: decides CGST+SGST (same state) or IGST (other state)
 
     # Freeze "today" for a repeatable demo (e.g. 2026-12-19). Empty means the real date.
     demo_today: date | None = None
@@ -66,7 +62,3 @@ def today() -> date:
     """The system's idea of today: the frozen demo date when one is set, otherwise the real date."""
     return get_settings().demo_today or datetime.now(INDIA).date()
 
-
-def start_of_today() -> datetime:
-    """Midnight at the start of today, Indian time."""
-    return datetime.combine(today(), time.min, tzinfo=INDIA)

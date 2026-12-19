@@ -4,7 +4,7 @@ Every check says whether it passed, a one-line summary, the problems it found (i
 the policy rules it applied, so a person can always see WHY.
 """
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -15,9 +15,6 @@ class CheckResult:
     summary: str  # e.g. "3 of 3 lines within ±2%"
     problems: list[str] = field(default_factory=list)
     citations: list[str] = field(default_factory=list)  # e.g. ["ap-policy.pdf §AP-4.1"]
-
-    def to_dict(self) -> dict:
-        return asdict(self)
 
 
 def cite(document: str, rule_id: str) -> str:

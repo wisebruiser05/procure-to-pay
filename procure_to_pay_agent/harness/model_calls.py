@@ -57,10 +57,6 @@ class ModelCaller:
         self.chat_model, self.model_name, self.budget, self.recorder, self.sleep = \
             chat_model, model_name, budget, recorder, sleep
 
-    async def ask_for_text(self, agent: str, instructions: str, data: str, images: list[bytes] = ()) -> str:
-        messages = [SystemMessage(f"{instructions}\n\n{DATA_RULE}"), self._data_message(data, images)]
-        return (await self._call(agent, messages)).content
-
     async def ask_for_form(self, agent: str, instructions: str, data: str, form: type[Form],
                            images: list[bytes] = (), follow_up: list = ()) -> Form:
         """follow_up: an earlier answer and a correction to add after the data (used by the citation check)."""

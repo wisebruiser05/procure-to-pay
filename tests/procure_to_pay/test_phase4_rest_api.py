@@ -65,7 +65,7 @@ def test_the_application_refuses_to_start_without_two_good_keys(mcp_key, page_ke
 def test_no_key_or_a_wrong_key_means_no_entry(client):
     response = client.get("/api/v1/invoices", headers={"X-Acting-As": ANALYST})
     assert response.status_code == 401 and response.headers["WWW-Authenticate"] == "Bearer"
-    assert response.json() == {"error": response.json()["error"], "kind": "not_signed_in"}
+    assert response.json() == {"error": response.json()["error"], "kind": "invalid_key"}
     wrong = {"Authorization": "Bearer test-mcp-key-0123456789abcdeX", "X-Acting-As": ANALYST}
     assert client.get("/api/v1/invoices", headers=wrong).status_code == 401
 
@@ -209,8 +209,8 @@ def test_document_search_answers_with_citations(client):
     assert "ap-policy.pdf §AP-4.1" in [hit["citation"] for hit in hits]
     price = client.get("/api/v1/suppliers/SUP-002/contract-prices/BLT-M8-100", headers=via_mcp())
     assert price.json()["citation"] == "contract-ironclad.pdf §3.1"
-    pdf = client.get("/api/v1/documents/ap-policy.pdf/file", headers=via_mcp())
-    assert pdf.headers["content-type"] == "application/pdf" and pdf.content.startswith(b"%PDF")
+    # the PDF download was for the old Documents screen; the agents quote sections instead
+    assert client.get("/api/v1/documents/ap-policy.pdf/file", headers=via_mcp()).status_code == 404
 
 
 def test_empty_question_gets_a_message_not_a_search(client):

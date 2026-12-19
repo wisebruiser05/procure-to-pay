@@ -62,10 +62,6 @@ class InvoiceFacts:
     change_request_id: int | None = None
     extra: dict = field(default_factory=dict)
 
-    @property
-    def total_tax(self) -> Decimal:
-        return self.cgst_amount + self.sgst_amount + self.igst_amount
-
     @classmethod
     def from_stored_invoice(cls, invoice: Invoice) -> "InvoiceFacts":
         return cls(
