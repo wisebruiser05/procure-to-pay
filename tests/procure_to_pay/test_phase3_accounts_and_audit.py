@@ -93,11 +93,10 @@ def test_audit_log_cannot_be_changed_deleted_or_emptied(session, statement):
 
 def test_demo_history_is_in_the_audit_log_once(session):
     from procure_to_pay.audit.audit_log import search_events
-    from procure_to_pay.seed_data.load_seed_data import record_demo_history
+    from procure_to_pay.seed_data.load_seed_data import load_everything
 
     ravi = acting(session, MANAGER)
     decisions = search_events(session, ravi, event_type="request_decided,invoice_approved", limit=50)
-    assert decisions["total"] >= 10
-    record_demo_history(session)  # a second run adds nothing
-    session.flush()
+    assert decisions["total"] >= 300
+    assert load_everything() is False  # a second run adds nothing
     assert search_events(session, ravi, event_type="request_decided,invoice_approved")["total"] == decisions["total"]

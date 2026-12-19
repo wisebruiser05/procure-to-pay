@@ -1,4 +1,4 @@
-"""The demo company's data and documents (Level 3: two roles, the AP policy and seven contracts).
+"""The demo company's data and documents (Level 3: three roles, the AP policy and fifteen contracts).
 
 Proves: every GSTIN is valid; tax is split the GST way; the printed documents exist, read back as
 text, cite-able by rule number and repeatable byte for byte; the seed loader fills the database
@@ -184,3 +184,101 @@ def test_seed_citations_name_real_documents(seeded_database):
         for invoice in session.scalars(select(Invoice)).all():
             for citation in invoice.policy_citations:
                 assert citation.split(" §")[0] in EXPECTED_DOCUMENTS, citation
+
+
+# ------------------------------------------------------------------ nine busy months
+
+def all_invoice_stories() -> list[dict]:
+    return [*data.INVOICE_HISTORY, *data.WAITING_INVOICE_STORIES, *data.REJECTED_INVOICE_STORIES]
+
+
+def test_the_company_is_busy():
+    assert len(data.SUPPLIERS) == 15 and len(data.ITEMS) >= 110
+    assert len(data.PURCHASE_ORDERS) >= 140 and len(data.GOODS_RECEIPTS) >= 130
+    assert len(all_invoice_stories()) + len(data.PENDING_INVOICE_REQUESTS) >= 190
+
+
+def test_every_gstin_and_pan_is_valid_and_unique():
+    gstins = [supplier["gstin"] for supplier in data.SUPPLIERS]
+    assert len(set(gstins)) == len(gstins) and len({supplier["pan"] for supplier in data.SUPPLIERS}) == len(gstins)
+    assert all(gstin_problems(gstin) == [] and gstin[:2] == supplier["state_code"]
+               for gstin, supplier in zip(gstins, data.SUPPLIERS))
+
+
+def test_generated_data_is_the_same_every_time():
+    from procure_to_pay.seed_data import busy_months
+
+    reserved = {(story["invoice"]["supplier_id"], story["invoice"]["invoice_number"]) for story in data.EARLIER_INVOICES}
+    first = busy_months.plan_orders(data.SUPPLIERS, data.CATALOGUE, data.ITEMS, reserved)
+    second = busy_months.plan_orders(data.SUPPLIERS, data.CATALOGUE, data.ITEMS, reserved)
+    assert [(order.po_number, order.lines, order.deliveries) for order in first.orders] == \
+        [(order.po_number, order.lines, order.deliveries) for order in second.orders]
+    assert first.showcase == second.showcase
+
+
+def test_the_status_mix_is_realistic():
+    finals = [story["final_status"] for story in data.INVOICE_HISTORY]
+    assert finals.count("approved") / len(finals) >= 0.7
+    assert {"on_hold", "duplicate", "exception"} <= set(finals)
+    assert sum(story["status"] == "on_hold" and story["final_status"] == "approved" for story in data.INVOICE_HISTORY) >= 10
+    assert len(data.REJECTED_INVOICE_STORIES) >= 3 and len(data.WAITING_INVOICE_STORIES) >= 3
+
+
+def test_the_test_invoices_are_still_new():
+    """S1 to S7 and X3 are uploaded live in the demo: nothing in the data may already match them."""
+    taken = {(story["invoice"]["supplier_id"], story["invoice"]["invoice_number"]) for story in all_invoice_stories()}
+    same_day_and_total = {(story["invoice"]["supplier_id"], story["invoice"]["total"], story["invoice"]["invoice_date"])
+                          for story in all_invoice_stories()}  # a suspected duplicate under ap-policy.pdf §AP-6.2
+    for scenario in [*data.SCENARIOS.values(), data.INJECTION_INVOICE]:
+        invoice = scenario["invoice"]
+        if scenario is not data.SCENARIOS["S3_duplicate_of_S1"]:
+            assert (invoice["supplier_id"], invoice["invoice_number"]) not in taken, invoice["invoice_number"]
+            assert (invoice["supplier_id"], invoice["total"], invoice["invoice_date"]) not in same_day_and_total
+
+
+def test_the_scenario_orders_and_receipts_are_unchanged():
+    assert data.purchase_order("PO-1001")[3] == [("PAP-A4-500", 50), ("PEN-BL-50", 20), ("STP-HD-01", 10)]
+    receipts = {grn: (po, day, quantities) for grn, po, day, quantities in data.GOODS_RECEIPTS}
+    assert receipts["GRN-5006"] == ("PO-1006", "2026-12-07", {"NUT-M8-100": 80, "WSH-M8-500": 20})
+    generated_orders = [order for order in data.PURCHASE_ORDERS if order[0] in data.BUYER_OF]
+    assert all(order[1] for order in generated_orders) and not {"PO-1001", "PO-1006"} & set(data.BUYER_OF)
+
+
+def test_everything_happens_on_working_days_between_april_and_december():
+    from procure_to_pay.seed_data.busy_months import is_working_day
+
+    for story in all_invoice_stories():
+        for moment in (story["uploaded_at"], story["sent_at"], story["decided_at"]):
+            if moment is not None:
+                assert is_working_day(moment.date()) and "2026-04-01" <= moment.date().isoformat() <= "2026-12-18"
+                assert 9 <= moment.hour <= 19, moment
+        assert story["uploaded_at"] < story["sent_at"] and (story["decided_at"] is None or story["sent_at"] < story["decided_at"])
+        for follow_up in story["follow_ups"]:
+            assert story["decided_at"] < follow_up["requested_at"] or follow_up["kind"] == "goods_receipt"
+            assert follow_up["requested_at"] < follow_up["decided_at"]
+
+
+def test_every_story_leaves_a_request_and_a_history(seeded_database):
+    with database_session() as session:
+        invoices = session.scalars(select(Invoice)).all()
+        assert all(invoice.recorded_from_request_id and invoice.run_id for invoice in invoices)
+        runs = set(session.scalars(select(AuditEvent.run_id).where(AuditEvent.event_type == "agent_step")))
+        assert {invoice.run_id for invoice in invoices} <= runs
+        rejected = session.scalar(select(func.count()).select_from(ChangeRequest).where(
+            ChangeRequest.status == ChangeRequestStatus.REJECTED, ChangeRequest.request_type == "record_invoice"))
+        assert rejected >= 3
+        assert not session.scalar(select(func.count()).select_from(AuditEvent).where(
+            AuditEvent.details["source"].astext == "demo history")), "no tell-tale marker in the stored history"
+
+
+def test_the_four_showcase_cases_exist(seeded_database):
+    expected = {"released_after_goods_arrived": "approved", "duplicate_caught": "duplicate",
+                "supplier_blocked": "on_hold", "credit_note_settled": "approved"}
+    with database_session() as session:
+        for story, number in data.SHOWCASE.items():
+            invoice = session.scalars(select(Invoice).where(Invoice.invoice_number == number)
+                                      .order_by(Invoice.id.desc())).first()
+            assert invoice.status == expected[story], (story, number)
+    released = next(story for story in data.INVOICE_HISTORY
+                    if story["invoice"]["invoice_number"] == data.SHOWCASE["released_after_goods_arrived"])
+    assert [follow_up["kind"] for follow_up in released["follow_ups"]] == ["goods_receipt", "status_change"]

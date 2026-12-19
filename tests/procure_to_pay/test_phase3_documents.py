@@ -1,4 +1,4 @@
-"""The AP policy and the seven contracts are searchable, and every answer comes with a citation."""
+"""The AP policy and the fifteen supplier contracts are searchable, and every answer comes with a citation."""
 
 import pytest
 
@@ -11,7 +11,7 @@ from tests.procure_to_pay.conftest import ANALYST, MANAGER, acting
 @pytest.fixture(scope="module")
 def documents_indexed(company_loaded):
     first = ingest_all_documents()
-    assert set(first.values()) == {"added"} and len(first) == 8
+    assert set(first.values()) == {"added"} and len(first) == 16
     return first
 
 

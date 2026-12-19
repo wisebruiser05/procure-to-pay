@@ -19,6 +19,8 @@ GSTIN_PATTERN = re.compile(r"^(\d{2})([A-Z]{5}\d{4}[A-Z])([1-9A-Z])Z([0-9A-Z])$"
 PAN_PATTERN = re.compile(r"^[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z]$")  # 4th letter = type of business
 
 STATE_NAMES = {
+    "06": "Haryana",
+    "09": "Uttar Pradesh",
     "23": "Madhya Pradesh",
     "24": "Gujarat",
     "27": "Maharashtra",
