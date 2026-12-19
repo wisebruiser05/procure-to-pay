@@ -32,22 +32,15 @@ COMPANY["gstin"] = make_gstin(COMPANY["state_code"], COMPANY["pan"])
 
 # ----------------------------------------------------------------- the people (demo users)
 
+# Three people, chosen on the agent page ("Acting as"). Analysts ask for changes; the Manager decides.
 USERS = [
-    {"employee_code": "EMP-101", "username": "neha.kulkarni", "full_name": "Neha Kulkarni",
-     "role": "Procurement", "job_title": "Procurement Officer"},
-    {"employee_code": "EMP-102", "username": "asha.rao", "full_name": "Asha Rao",
-     "role": "Analyst", "job_title": "AP Analyst"},
-    {"employee_code": "EMP-103", "username": "vikram.joshi", "full_name": "Vikram Joshi",
-     "role": "Analyst", "job_title": "Senior AP Analyst"},
-    {"employee_code": "EMP-104", "username": "ravi.shah", "full_name": "Ravi Shah",
-     "role": "Manager", "job_title": "AP Manager"},
-    {"employee_code": "EMP-105", "username": "meera.pillai", "full_name": "Meera Pillai",
-     "role": "Manager", "job_title": "Finance Manager"},
-    {"employee_code": "EMP-106", "username": "arjun.nair", "full_name": "Arjun Nair",
-     "role": "Admin", "job_title": "IT Administrator"},
+    {"employee_code": "EMP-102", "full_name": "Asha Rao", "role": "Analyst", "job_title": "AP Analyst"},
+    {"employee_code": "EMP-103", "full_name": "Vikram Joshi", "role": "Analyst", "job_title": "Senior AP Analyst"},
+    {"employee_code": "EMP-104", "full_name": "Ravi Shah", "role": "Manager", "job_title": "AP Manager"},
 ]
+ANALYST, SECOND_ANALYST, MANAGER = "EMP-102", "EMP-103", "EMP-104"
 for user in USERS:
-    user["email"] = f"{user['username']}@acme.example"
+    user["email"] = user["full_name"].lower().replace(" ", ".") + "@acme.example"
 
 # ----------------------------------------------------------------- suppliers
 
@@ -99,8 +92,6 @@ SUPPLIERS = [
         "contact_email": "sneha.deshpande@puneprecision.example",
         "bank_name": "Kotak Mahindra Bank, Chakan", "bank_account_number": "8212045579", "bank_ifsc": "KKBK0001772",
         "payment_terms_days": 45, "contract_document": "contract-pune-precision.pdf", "status": "active",
-        # Bank account changed this month after a verified call-back (supplier-master-data-policy SM-4).
-        "bank_details_changed_at": date(2026, 12, 10),
     },
     {
         "id": "SUP-007", "name": "Narmada Lubricants & Chemicals Pvt Ltd", "pan": "AAHCN8150D", "state_code": "23",
@@ -111,15 +102,14 @@ SUPPLIERS = [
         "bank_ifsc": "SBIN0030417", "payment_terms_days": 30, "contract_document": "contract-narmada.pdf",
         "status": "blocked",
         "status_reason": "Blocked on 5 Nov 2026: the supplier's GST registration shows as cancelled on the GST "
-                         "portal. No new orders or payments until it is restored "
-                         "(supplier-master-data-policy.pdf §SM-6.2).",
+                         "portal. No new orders or payments until it is restored (ap-policy.pdf §AP-7.8).",
     },
 ]
 for supplier in SUPPLIERS:
     supplier["gstin"] = make_gstin(supplier["state_code"], supplier["pan"])
     supplier["state_name"] = STATE_NAMES[supplier["state_code"]]
 
-# A supplier that Procurement has asked to add; it waits in the approvals queue (not yet in the system).
+# A supplier an Analyst has asked to add; it waits in the approvals queue (not yet in the system).
 PENDING_NEW_SUPPLIER = {
     "id": "SUP-008", "name": "Konkan Fasteners LLP", "pan": "AAKFK4410M", "state_code": "27",
     "address": "MIDC Mirjole, Ratnagiri 415639, Maharashtra",
@@ -274,10 +264,10 @@ PURCHASE_ORDERS = [
 ]
 
 CANCELLED_PURCHASE_ORDER_NOTES = {
-    "PO-0919": "Cancelled on 5 Nov 2026 because the supplier was blocked (supplier-master-data-policy.pdf §SM-6.2).",
+    "PO-0919": "Cancelled on 5 Nov 2026 because the supplier was blocked (ap-policy.pdf §AP-7.8).",
 }
 
-# A purchase order Procurement has asked for; it waits in the approvals queue.
+# A purchase order an Analyst has asked for; it waits in the approvals queue.
 PENDING_PURCHASE_ORDER = ("PO-1011", "SUP-002", "2026-12-17",
                           [("BLT-M8-100", 60), ("NUT-M8-100", 140), ("WSH-M8-500", 40)])
 
@@ -384,48 +374,46 @@ def due_date(invoice: dict) -> date:
 
 
 # ----------------------------------------------------------------- invoice history (already in the system)
-# Each entry: the invoice, its status, the reason shown on screen, which check failed (if any),
-# and which Managers approved it.
+# Each entry: the invoice, its status, the reason recorded, which check failed (if any),
+# and whether the Manager approved it.
 
-def _history(po_number, invoice_number, invoice_date, status, approvers=(), problem=None, reason="", **changes):
+def _history(po_number, invoice_number, invoice_date, status, problem=None, reason="", **changes):
     return {"invoice": build_invoice(po_number, invoice_number, invoice_date, **changes), "status": status,
-            "approvers": list(approvers), "problem": problem, "reason": reason}
+            "problem": problem, "reason": reason}
 
 
 INVOICE_HISTORY = [
-    # routine invoices, matched, approved and paid by Treasury
-    _history("PO-0901", "BOS-INV-1702", "2026-04-15", "paid", ["ravi.shah"]),
-    _history("PO-0902", "ICP-INV-7420", "2026-04-23", "paid", ["meera.pillai"]),
-    _history("PO-0903", "GFP-INV-3105", "2026-05-02", "paid", ["ravi.shah"]),
-    _history("PO-0904", "VTE-INV-0801", "2026-05-15", "paid", ["meera.pillai"]),
-    _history("PO-0905", "NLC-171", "2026-05-21", "paid", ["ravi.shah"]),
-    _history("PO-0906", "DSG/26-27/041", "2026-05-29", "paid", ["meera.pillai"]),
-    _history("PO-0926", "ICP-INV-7488", "2026-06-06", "paid", ["ravi.shah"]),
-    _history("PO-0907", "PPT-0398", "2026-06-11", "paid", ["meera.pillai"]),
-    _history("PO-0908", "BOS-INV-1815", "2026-06-25", "paid", ["ravi.shah"]),
-    _history("PO-0927", "VTE-INV-0822", "2026-07-01", "paid", ["meera.pillai"]),
-    _history("PO-0909", "ICP-INV-7555", "2026-07-10", "paid", ["ravi.shah"]),
-    _history("PO-0928", "DSG/26-27/066", "2026-07-16", "paid", ["meera.pillai"]),
-    _history("PO-0910", "GFP-INV-3188", "2026-07-24", "paid", ["ravi.shah"]),
-    _history("PO-0929", "PPT-0411", "2026-08-04", "paid", ["meera.pillai"]),
-    _history("PO-0911", "VTE-INV-0855", "2026-08-13", "paid", ["ravi.shah"]),
-    _history("PO-0912", "NLC-188", "2026-08-27", "paid", ["meera.pillai"]),
-    _history("PO-0930", "BOS-INV-1903", "2026-08-28", "paid", ["ravi.shah"]),
-    _history("PO-0931", "GFP-INV-3224", "2026-09-09", "paid", ["meera.pillai"]),
-    _history("PO-0913", "DSG/26-27/097", "2026-09-11", "paid", ["ravi.shah"]),
-    _history("PO-0932", "ICP-INV-7601", "2026-09-30", "paid", ["meera.pillai"]),
-    _history("PO-0990", "BOS-INV-1990", "2026-10-12", "paid", ["ravi.shah"]),
-    _history("PO-0915", "BOS-INV-2088", "2026-10-16", "paid", ["meera.pillai"]),
-    # approved, waiting for Treasury's payment run: one overdue, two due this week
-    _history("PO-0918", "VTE-INV-0874", "2026-10-16", "approved", ["ravi.shah"]),
-    _history("PO-0914", "PPT-0421", "2026-11-06", "approved", ["meera.pillai"]),
-    _history("PO-0916", "ICP-INV-7650", "2026-11-08", "approved", ["ravi.shah"]),
-    # waiting for a Manager: the high-value one already has its first approval (1 of 2)
-    _history("PO-0917", "GFP-INV-3290", "2026-11-28", "ready_for_approval", ["ravi.shah"],
-             reason="PO, goods receipt, prices, quantities, arithmetic and GST all match. Above INR 5,00,000: "
-                    "needs a second Manager's approval (ap-policy.pdf §AP-7.6)."),
+    # routine invoices, matched and approved by the Manager (paying them is outside this system)
+    _history("PO-0901", "BOS-INV-1702", "2026-04-15", "approved"),
+    _history("PO-0902", "ICP-INV-7420", "2026-04-23", "approved"),
+    _history("PO-0903", "GFP-INV-3105", "2026-05-02", "approved"),
+    _history("PO-0904", "VTE-INV-0801", "2026-05-15", "approved"),
+    _history("PO-0905", "NLC-171", "2026-05-21", "approved"),
+    _history("PO-0906", "DSG/26-27/041", "2026-05-29", "approved"),
+    _history("PO-0926", "ICP-INV-7488", "2026-06-06", "approved"),
+    _history("PO-0907", "PPT-0398", "2026-06-11", "approved"),
+    _history("PO-0908", "BOS-INV-1815", "2026-06-25", "approved"),
+    _history("PO-0927", "VTE-INV-0822", "2026-07-01", "approved"),
+    _history("PO-0909", "ICP-INV-7555", "2026-07-10", "approved"),
+    _history("PO-0928", "DSG/26-27/066", "2026-07-16", "approved"),
+    _history("PO-0910", "GFP-INV-3188", "2026-07-24", "approved"),
+    _history("PO-0929", "PPT-0411", "2026-08-04", "approved"),
+    _history("PO-0911", "VTE-INV-0855", "2026-08-13", "approved"),
+    _history("PO-0912", "NLC-188", "2026-08-27", "approved"),
+    _history("PO-0930", "BOS-INV-1903", "2026-08-28", "approved"),
+    _history("PO-0931", "GFP-INV-3224", "2026-09-09", "approved"),
+    _history("PO-0913", "DSG/26-27/097", "2026-09-11", "approved"),
+    _history("PO-0932", "ICP-INV-7601", "2026-09-30", "approved"),
+    _history("PO-0990", "BOS-INV-1990", "2026-10-12", "approved"),
+    _history("PO-0915", "BOS-INV-2088", "2026-10-16", "approved"),
+    _history("PO-0918", "VTE-INV-0874", "2026-10-16", "approved"),
+    _history("PO-0914", "PPT-0421", "2026-11-06", "approved"),
+    _history("PO-0916", "ICP-INV-7650", "2026-11-08", "approved"),
+    # recorded before the Level 3 version: ready, waiting for the Manager's status change to approved
+    _history("PO-0917", "GFP-INV-3290", "2026-11-28", "ready_for_approval",
+             reason="PO, goods receipt, prices, quantities and arithmetic all match (ap-policy.pdf §AP-7.1)."),
     _history("PO-0925", "DSG/26-27/121", "2026-11-28", "ready_for_approval",
-             reason="PO, goods receipt, prices, quantities, arithmetic and GST all match (ap-policy.pdf §AP-7.1)."),
+             reason="PO, goods receipt, prices, quantities and arithmetic all match (ap-policy.pdf §AP-7.1)."),
     # on hold
     _history("PO-0920", "ICP-INV-7702", "2026-11-20", "on_hold", problem="price",
              reason="Line 1 (BRG-6204): invoiced unit price 360.00 is 2.86% above PO-0920 line 1 price 350.00 and "
@@ -450,39 +438,28 @@ INVOICE_HISTORY = [
              wrong_line_totals={"RLY-24V-4C": "22600.00"}),
     # duplicate: Brightline sent BOS-INV-2088 again
     _history("PO-0915", "BOS-INV-2088", "2026-10-16", "duplicate", problem="duplicate",
-             reason="Duplicate of invoice BOS-INV-2088 recorded on 17 Oct 2026 and already paid: same supplier "
+             reason="Duplicate of invoice BOS-INV-2088 recorded on 17 Oct 2026 and already approved: same supplier "
                     "and invoice number (ap-policy.pdf §AP-6.1). Never to be approved (§AP-6.3)."),
-    # rejected by a Manager: invoice for a cancelled order from a blocked supplier
-    _history("PO-0919", "NLC-203", "2026-11-12", "rejected", problem="cancelled_order",
-             reason="Rejected by Meera Pillai: PO-0919 was cancelled and no goods were received; the supplier is "
-                    "blocked (supplier-master-data-policy.pdf §SM-6.2)."),
+    # exception: invoice for a cancelled order from a blocked supplier
+    _history("PO-0919", "NLC-203", "2026-11-12", "exception", problem="cancelled_order",
+             reason="PO-0919 was cancelled and no goods were received; the supplier is blocked "
+                    "(ap-policy.pdf §AP-7.8). Returned to the supplier."),
 ]
 
 # ----------------------------------------------------------------- requests waiting in the approvals queue
 
-PENDING_BANK_CHANGE = {
-    "supplier_id": "SUP-004",
-    "new_bank_name": "Indian Bank, Ambattur",
-    "new_bank_account_number": "6110003109",
-    "new_bank_ifsc": "IDIB000A031",
-    "verification_called_by": "Neha Kulkarni",
-    "verification_phone_number": "+91 97400 33221",  # the number already in the supplier master, not the letter
-    "verification_called_at": "2026-12-18T16:20:00+05:30",
-    "verification_notes": "Spoke to Suresh Iyer; confirmed the change by letter ref VE/ACC/2026/112 dated "
-                          "15 Dec 2026. New account in the same company name.",
-}
 
 PENDING_INVOICE_REQUESTS = [
     {   # read by the AI agent on behalf of Asha Rao: everything matches
         "invoice": build_invoice("PO-0921", "BOS-INV-2160", "2026-12-02"),
-        "status": "ready_for_approval", "requested_by": "asha.rao", "channel": "agent",
+        "status": "ready_for_approval", "requested_by": ANALYST, "channel": "agent",
         "agent_name": "intake-and-matching", "run_id": "run-2026-12-19-0931",
-        "reason": "PO, goods receipt, prices, quantities, arithmetic and GST all match (ap-policy.pdf §AP-7.1).",
+        "reason": "PO, goods receipt, prices, quantities and arithmetic all match (ap-policy.pdf §AP-7.1).",
         "citations": ["ap-policy.pdf §AP-7.1", "ap-policy.pdf §AP-4.1", "contract-brightline.pdf §3.1"],
     },
     {   # sent from Claude Code over MCP by Vikram Joshi: goods not yet received
         "invoice": build_invoice("PO-1009", "ICP-INV-7740", "2026-12-15"),
-        "status": "on_hold", "requested_by": "vikram.joshi", "channel": "mcp", "agent_name": "claude-code",
+        "status": "on_hold", "requested_by": SECOND_ANALYST, "channel": "mcp", "agent_name": "claude-code",
         "run_id": None,
         "reason": "No goods receipt exists yet for PO-1009 (ap-policy.pdf §AP-3.2).",
         "citations": ["ap-policy.pdf §AP-3.2", "ap-policy.pdf §AP-7.2"],

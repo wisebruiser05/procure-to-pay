@@ -1,4 +1,4 @@
-"""Phase 3: signing in, API keys, and the masked, append-only audit log."""
+"""The people, and the masked, append-only audit log (Level 3: no passwords; two roles)."""
 
 import pytest
 from sqlalchemy import select, text
@@ -7,73 +7,28 @@ from sqlalchemy.exc import DBAPIError
 from procure_to_pay.audit.personal_data_masking import mask, mask_text
 from procure_to_pay.database.connection import database_session, get_engine
 from procure_to_pay.database.tables import AuditEvent, Channel
-from procure_to_pay.services import change_requests, users_and_api_keys
+from procure_to_pay.services import change_requests, people
 from procure_to_pay.services.errors import NotAllowed
-from tests.procure_to_pay.conftest import DEMO_PASSWORD, acting
+from tests.procure_to_pay.conftest import ANALYST, MANAGER, acting
 
 
-# --------------------------------------------------------------------------- signing in
+# --------------------------------------------------------------------------- the people
 
-def test_demo_people_sign_in_with_the_password_from_settings(session):
-    user = users_and_api_keys.sign_in(session, "Ravi.Shah", DEMO_PASSWORD)
-    assert user.role == "Manager" and user.last_signed_in_at is not None
-
-
-@pytest.mark.parametrize("username, password", [("ravi.shah", "wrong-password-1"), ("nobody.here", DEMO_PASSWORD)])
-def test_wrong_username_or_password_gets_the_same_answer(session, username, password):
-    with pytest.raises(NotAllowed) as refusal:
-        users_and_api_keys.sign_in(session, username, password)
-    assert str(refusal.value) == users_and_api_keys.WRONG_SIGN_IN
+def test_the_acting_as_list_has_two_analysts_and_one_manager(session):
+    assert [(person["employee_code"], person["role"]) for person in people.everyone(session)] == \
+        [("EMP-102", "Analyst"), ("EMP-103", "Analyst"), ("EMP-104", "Manager")]
 
 
-def test_passwords_are_never_stored(session):
-    user = users_and_api_keys.sign_in(session, "asha.rao", DEMO_PASSWORD)
-    assert DEMO_PASSWORD not in user.password_hash and user.password_hash.startswith("scrypt$")
-
-
-def test_admin_creates_an_account_with_a_one_time_password(session):
-    admin = acting(session, "arjun.nair")
-    user, temporary_password = users_and_api_keys.create_user(session, admin, full_name="Kiran Patil",
-                                                              username="kiran.patil", role="Analyst")
-    assert user.employee_code == "EMP-107"
-    assert users_and_api_keys.sign_in(session, "kiran.patil", temporary_password).id == user.id
-    users_and_api_keys.set_user_active(session, admin, user.id, False)
+@pytest.mark.parametrize("code", [None, "", "EMP-999", "EMP-101"])
+def test_acting_as_nobody_or_an_unknown_person_is_refused(session, code):
     with pytest.raises(NotAllowed):
-        users_and_api_keys.sign_in(session, "kiran.patil", temporary_password)
+        people.actor_for(session, code)
 
 
-def test_only_the_admin_manages_accounts(session):
-    with pytest.raises(NotAllowed):
-        users_and_api_keys.create_user(session, acting(session, "ravi.shah"), full_name="X Y", username="x.y",
-                                       role="Manager")
-
-
-# --------------------------------------------------------------------------- API keys for programs and agents
-
-def test_api_key_gives_a_program_exactly_its_owners_role(session):
-    admin = acting(session, "arjun.nair")
-    asha = acting(session, "asha.rao")
-    api_key, full_key = users_and_api_keys.create_api_key(session, admin, asha.user_id, "Asha - Claude Code")
-    assert full_key.startswith("p2p_") and api_key.key_hash != full_key
-    program = users_and_api_keys.actor_for_api_key(session, f"Bearer {full_key}", Channel.MCP, "claude-code", "run-7")
-    assert (program.role, program.channel, program.agent_name, program.run_id) == ("Analyst", "mcp", "claude-code",
-                                                                                   "run-7")
-    assert not program.is_person_on_screen
-    users_and_api_keys.revoke_api_key(session, admin, api_key.id)
-    with pytest.raises(NotAllowed, match="valid API key"):
-        users_and_api_keys.actor_for_api_key(session, full_key, Channel.MCP)
-
-
-@pytest.mark.parametrize("presented", [None, "", "p2p_made-up-key", "Bearer nonsense"])
-def test_missing_or_unknown_keys_are_refused(session, presented):
-    with pytest.raises(NotAllowed):
-        users_and_api_keys.actor_for_api_key(session, presented, Channel.MCP)
-
-
-def test_a_key_can_only_be_made_by_a_person_on_screen(session):
-    admin_program = acting(session, "arjun.nair", Channel.API)
-    with pytest.raises(NotAllowed, match="person signed in"):
-        users_and_api_keys.create_api_key(session, admin_program, admin_program.user_id, "self-made")
+def test_acting_as_gives_exactly_that_persons_role(session):
+    actor = people.actor_for(session, " emp-104 ", Channel.MCP, "claude-code", "run-1")
+    assert (actor.full_name, actor.role, actor.channel, actor.agent_name, actor.run_id) == \
+        ("Ravi Shah", "Manager", "mcp", "claude-code", "run-1")
 
 
 # --------------------------------------------------------------------------- masking personal data
@@ -89,37 +44,39 @@ def test_masking_hides_names_phones_emails_accounts_and_gstins():
 
 def test_masking_by_field_name_and_secrets_never_logged():
     masked = mask({"contact_phone": "99001", "bank_account_number": "91802003456781", "password": "Secret-123",
-                   "verification": {"called_by": "Neha Kulkarni", "phone_number": "+91 99001 44556"},
+                   "verification": {"called_by": "Asha Rao", "phone_number": "+91 99001 44556"},
                    "amount": "650.00"})
     assert masked["password"] == "[hidden]" and masked["bank_account_number"] == "****6781"
-    assert masked["verification"] == {"called_by": "N*** K***", "phone_number": "****4556"}
+    assert masked["verification"] == {"called_by": "A*** R***", "phone_number": "****4556"}
     assert masked["amount"] == "650.00"
 
 
 # --------------------------------------------------------------------------- the audit log
 
 def test_requests_and_refusals_are_audited_with_masked_details(session):
-    neha = acting(session, "neha.kulkarni", Channel.MCP, "claude-code")
+    ravi = acting(session, MANAGER, Channel.MCP, "claude-code")
     with pytest.raises(NotAllowed):
-        change_requests.submit_request(session, neha, "record_invoice", {})
+        change_requests.submit_request(session, ravi, "record_invoice", {})
     with database_session() as reader:  # the refusal was written in its own transaction
         refusal = reader.scalars(select(AuditEvent).where(AuditEvent.outcome == "refused")
                                  .order_by(AuditEvent.id.desc())).first()
         assert (refusal.actor_employee_code, refusal.actor_role, refusal.channel, refusal.agent_name) == \
-            ("EMP-101", "Procurement", "mcp", "claude-code")
-        assert "Neha" not in str(refusal.details)
+            ("EMP-104", "Manager", "mcp", "claude-code")
+        assert "Ravi" not in str(refusal.details)
 
 
-def test_bank_change_details_are_masked_in_the_audit_log(session):
-    neha = acting(session, "neha.kulkarni")
-    change_requests.submit_request(session, neha, "change_supplier_bank_account", {
-        "supplier_id": "SUP-002", "bank_name": "SBI", "bank_account_number": "38012345678", "bank_ifsc": "SBIN0001234",
-        "verification": {"called_by": "Neha Kulkarni", "phone_number": "+91 99001 44556",
-                         "called_at": "2026-12-18T15:00:00+05:30"}}, reason="Letter dated 17 Dec")
+def test_new_supplier_details_are_masked_in_the_audit_log(session):
+    asha = acting(session, ANALYST)
+    change_requests.submit_request(session, asha, "create_supplier", {"supplier": {
+        "name": "Deccan Fasteners Pvt Ltd", "gstin": "27AAECD1234F1Z5", "pan": "AAECD1234F",
+        "address": "Plot 4, MIDC Bhosari, Pune", "contact_name": "Sunita Pawar", "contact_phone": "+91 98220 33441",
+        "contact_email": "sunita.pawar@deccan.example", "bank_name": "SBI", "bank_account_number": "38012345678",
+        "bank_ifsc": "SBIN0001234", "payment_terms_days": 30}}, reason="New fastener source")
     session.flush()
     event = session.scalars(select(AuditEvent).where(AuditEvent.event_type == "change_requested")
                             .order_by(AuditEvent.id.desc())).first()
-    assert "38012345678" not in str(event.details) and "Neha" not in str(event.details)
+    for personal in ("38012345678", "98220", "sunita.pawar@", "27AAECD1234F1Z5"):
+        assert personal not in str(event.details), personal
 
 
 @pytest.mark.parametrize("statement", ["UPDATE audit_events SET outcome = 'success'", "DELETE FROM audit_events",
@@ -127,7 +84,7 @@ def test_bank_change_details_are_masked_in_the_audit_log(session):
 def test_audit_log_cannot_be_changed_deleted_or_emptied(session, statement):
     with get_engine().connect() as connection:
         connection.execute(text("INSERT INTO audit_events (event_type, action, outcome, channel, target_reference, "
-                                "details) VALUES ('test', 'test', 'success', 'screen', '', '{}')"))
+                                "details) VALUES ('test', 'test', 'success', 'page', '', '{}')"))
         with pytest.raises(DBAPIError, match="append-only"):
             connection.execute(text(statement))
         connection.rollback()
@@ -137,10 +94,9 @@ def test_demo_history_is_in_the_audit_log_once(session):
     from procure_to_pay.audit.audit_log import search_events
     from procure_to_pay.seed_data.load_seed_data import record_demo_history
 
-    ravi = acting(session, "ravi.shah")
-    decisions = search_events(session, ravi, event_type="request_decided,invoice_approved,invoice_rejected", limit=50)
+    ravi = acting(session, MANAGER)
+    decisions = search_events(session, ravi, event_type="request_decided,invoice_approved", limit=50)
     assert decisions["total"] >= 10
     record_demo_history(session)  # a second run adds nothing
     session.flush()
-    assert search_events(session, ravi, event_type="request_decided,invoice_approved,invoice_rejected")["total"] == \
-        decisions["total"]
+    assert search_events(session, ravi, event_type="request_decided,invoice_approved")["total"] == decisions["total"]

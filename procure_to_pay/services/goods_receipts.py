@@ -1,7 +1,7 @@
 """goods_receipts.py - goods receipt notes (GRNs): what physically arrived for a purchase order.
 
   record_goods_receipt  only on an open order, only items on that order, never more in total than
-                        was ordered (procurement-policy.pdf §PR-5.1, §PR-5.2)
+                        was ordered (ap-policy.pdf §AP-3.2, §AP-4.2)
 """
 
 from decimal import Decimal
@@ -35,7 +35,7 @@ from procure_to_pay.services.request_handling import (
 from procure_to_pay.services.suppliers import user_name
 from procure_to_pay.settings import today
 
-POLICY = "procurement-policy.pdf"
+POLICY = "ap-policy.pdf"
 
 
 def goods_receipt_details(session: Session, receipt: GoodsReceipt) -> dict:
@@ -80,7 +80,7 @@ def waiting_quantities(session: Session, po_number: str) -> dict[str, Decimal]:
 def check_quantities(purchase_order: PurchaseOrder, lines: list[dict], also_waiting: dict[str, Decimal]) -> None:
     if purchase_order.status != PurchaseOrderStatus.OPEN:
         raise BusinessRuleError(f"{purchase_order.po_number} is {purchase_order.status}: it accepts no more goods "
-                                f"receipts ({POLICY} §PR-6).")
+                                f"receipts.")
     ordered = {line.item_code: line.quantity for line in purchase_order.lines}
     received = received_by_item(purchase_order)
     for line in lines:
@@ -91,7 +91,7 @@ def check_quantities(purchase_order: PurchaseOrder, lines: list[dict], also_wait
         if total > ordered[item_code]:
             raise BusinessRuleError(f"{item_code}: {quantity_text(total)} would be received in total but only "
                                     f"{quantity_text(ordered[item_code])} were ordered. Return the extra goods "
-                                    f"({POLICY} §PR-5.2).")
+                                    f"({POLICY} §AP-4.2).")
 
 
 def prepare_record_goods_receipt(session: Session, actor: Actor, values: dict) -> PreparedRequest:
@@ -116,7 +116,7 @@ def prepare_record_goods_receipt(session: Session, actor: Actor, values: dict) -
                            {"goods_receipt": {"po_number": purchase_order.po_number,
                                               "received_date": received_date.isoformat(),
                                               "notes": str(proposed.get("notes") or ""), "lines": lines}},
-                           policy_citations=[f"{POLICY} §PR-5.1", f"{POLICY} §PR-5.2"])
+                           policy_citations=[f"{POLICY} §AP-3.2"])
 
 
 def apply_record_goods_receipt(session: Session, request: ChangeRequest, decider: Actor) -> str:

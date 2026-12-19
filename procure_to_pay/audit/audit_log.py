@@ -1,4 +1,4 @@
-"""audit_log.py - the audit log: every look-up, request, decision, refusal and sign-in, masked.
+"""audit_log.py - the audit log: every look-up, request, decision and refusal, masked.
 
 Two ways to write an event:
   record(session, ...)              inside the current piece of work: if the work is undone (rolled
@@ -10,7 +10,7 @@ Two ways to write an event:
 
 audited_action() wraps a piece of work and writes the refusal or error line automatically.
 Personal data is masked before anything is stored, and the database refuses to change, delete or
-empty audit rows (triggers in migrations 0001 and 0002).
+empty audit rows (triggers in migration 0001).
 """
 
 import logging
@@ -35,7 +35,7 @@ def _event(actor: Actor | None, event_type: str, action: str, outcome: str, targ
            details: dict | None, channel: str | None) -> AuditEvent:
     return AuditEvent(
         event_type=event_type, action=action, outcome=outcome,
-        channel=channel or (actor.channel if actor else "screen"),
+        channel=channel or (actor.channel if actor else "page"),
         actor_employee_code=actor.employee_code if actor else None,
         actor_role=actor.role if actor else None,
         agent_name=actor.agent_name if actor else None,
@@ -54,10 +54,10 @@ MOST_STEP_DETAIL_CHARACTERS = 4000
 
 
 def record_agent_step(session: Session, actor: Actor, agent: str, step: str, outcome: str, details: dict) -> None:
-    """One step of an agent run, written by the agent app itself. Only agent app keys may do this, and every
-    step must belong to a run, so that one run can be read as one story in the audit log."""
+    """One step of an agent run, written by the agent page itself (its key, X-Channel: agent). Every step
+    must belong to a run, so that one run can be read as one story in the audit log."""
     if actor.channel != Channel.AGENT:
-        raise NotAllowed("Only the agent app records agent steps.")
+        raise NotAllowed("Only the agent page records agent steps, with X-Channel: agent.")
     if not actor.run_id:
         raise BusinessRuleError("Send the run this step belongs to in the X-Run-Id header.")
     if len(as_json(details)) > MOST_STEP_DETAIL_CHARACTERS:

@@ -1,13 +1,11 @@
 """settings.py - every setting of the Procure-to-Pay application in one place.
 
 Values come from environment variables (or a local .env file), never from the code, so secrets
-such as the session key are never committed to git. Each setting has a safe default for a local
-demo, except secrets, which are generated at start-up when they are not provided.
+such as the two keys are never committed to git. Each setting has a safe default for a local demo,
+except the two keys: without them the application refuses to start (see require_keys).
 """
 
-import secrets
 from datetime import date, datetime, time
-from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -24,22 +22,17 @@ class ProcureToPaySettings(BaseSettings):
     # Where the database lives. Inside Docker the host name is the database container, "database".
     database_url: str = "postgresql+psycopg://procure_to_pay:procure_to_pay@localhost:5433/procure_to_pay"
 
-    # Signs the browser cookie that remembers who is signed in. Generated when not set, which only
-    # means everyone has to sign in again after the system restarts.
-    session_secret_key: str = ""
-    # Signed-in sessions end after this many minutes without activity.
-    session_timeout_minutes: int = 60
-
-    # The password of the six demo people, set the first time the demo data is loaded. When empty, a
-    # random one is made and printed once in the container log. Never written in the code.
-    demo_user_password: str = ""
+    # The two keys that say which program is calling (there are no passwords in the Level 3 version):
+    #   mcp_key   the MCP server's key: may look things up and ASK for changes, never approve them
+    #   page_key  the agent page's key: may also approve or reject (as a Manager), read the audit log
+    #             and record agent steps
+    # Make each with:  python -c "import secrets; print(secrets.token_urlsafe(32))"
+    mcp_key: str = ""
+    page_key: str = ""
 
     # The buyer company this system belongs to (fictional).
     company_name: str = "Acme Manufacturing Pvt Ltd"
     company_state_code: str = "27"  # Maharashtra: decides CGST+SGST (same state) or IGST (other state)
-
-    # Invoices above this total need two different Managers to approve them.
-    high_value_invoice_threshold: Decimal = Decimal("500000.00")
 
     # Freeze "today" for a repeatable demo (e.g. 2026-12-19). Empty means the real date.
     demo_today: date | None = None
@@ -55,10 +48,18 @@ class ProcureToPaySettings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> ProcureToPaySettings:
-    settings = ProcureToPaySettings()
-    if not settings.session_secret_key:
-        settings.session_secret_key = secrets.token_urlsafe(32)
-    return settings
+    return ProcureToPaySettings()
+
+
+def require_keys(settings: ProcureToPaySettings) -> None:
+    """The application does not start without both keys, or with the same key twice."""
+    missing = [name for name, value in (("PROCURE_TO_PAY_MCP_KEY", settings.mcp_key),
+                                        ("PROCURE_TO_PAY_PAGE_KEY", settings.page_key)) if len(value.strip()) < 16]
+    if missing:
+        raise RuntimeError(f"Set {' and '.join(missing)} in .env (at least 16 characters each). Make one with: "
+                           'python -c "import secrets; print(secrets.token_urlsafe(32))"')
+    if settings.mcp_key == settings.page_key:
+        raise RuntimeError("PROCURE_TO_PAY_MCP_KEY and PROCURE_TO_PAY_PAGE_KEY must be different keys.")
 
 
 def today() -> date:

@@ -1,4 +1,4 @@
-"""check_result.py - the result of one check on an invoice, shown as a "check card" on the screen.
+"""check_result.py - the result of one check on an invoice (the duplicate check here; the agent makes the others).
 
 Every check says whether it passed, a one-line summary, the problems it found (in plain words) and
 the policy rules it applied, so a person can always see WHY.
@@ -26,5 +26,3 @@ def cite(document: str, rule_id: str) -> str:
 
 
 AP_POLICY = "ap-policy.pdf"
-GST_GUIDE = "gst-invoice-compliance-guide.pdf"
-SUPPLIER_POLICY = "supplier-master-data-policy.pdf"

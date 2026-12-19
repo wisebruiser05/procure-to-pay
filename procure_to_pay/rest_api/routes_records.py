@@ -1,7 +1,7 @@
 """routes_records.py - looking up the company's records: suppliers, purchase orders, goods receipts, invoices.
 
 Read-only. Lists come in pages of at most 50 ({"total", "limit", "offset", "results"}); ask for the
-next page with offset. Every look-up needs the "view records" permission (not the Admin).
+next page with offset. Both roles may look things up.
 """
 
 from typing import Any
@@ -77,16 +77,13 @@ def search_invoices(text: str | None = Query(None, description="Part of the invo
                     supplier_id: str | None = None,
                     status: str | None = Query(None, description="One status, or several separated by commas"),
                     po_number: str | None = None,
-                    due_within_days: int | None = Query(None, ge=0, le=365, description="Unpaid, due within N days"),
-                    overdue: bool = Query(False, description="Unpaid and past the due date"),
                     limit: int | None = LIMIT, offset: int | None = OFFSET,
                     caller: Actor = Depends(api_caller), session: Session = Depends(database_work)):
-    return answer(invoices.search_invoices(session, caller, text, supplier_id, status, po_number, due_within_days,
-                                           overdue, limit, offset))
+    return answer(invoices.search_invoices(session, caller, text, supplier_id, status, po_number, limit, offset))
 
 
 @router.get("/invoices/{invoice_id}", tags=["invoices"],
-            summary="One invoice, with its check cards, policy citations and approval progress")
+            summary="One invoice, with its lines, status, reason and policy citations")
 def get_invoice(invoice_id: int, caller: Actor = Depends(api_caller), session: Session = Depends(database_work)):
     return answer(invoices.get_invoice(session, caller, invoice_id))
 
@@ -96,10 +93,3 @@ def get_invoice(invoice_id: int, caller: Actor = Depends(api_caller), session: S
 def find_duplicate_invoices(invoice: dict[str, Any] = Body(..., examples=[INVOICE_EXAMPLE]),
                             caller: Actor = Depends(api_caller), session: Session = Depends(database_work)):
     return answer({"possible_duplicates": invoices.find_duplicate_invoices(session, caller, invoice)})
-
-
-@router.post("/invoices/check", tags=["invoices"],
-             summary="Run every check on an invoice and get the status the policy demands (records nothing)")
-def check_invoice(invoice: dict[str, Any] = Body(..., examples=[INVOICE_EXAMPLE]),
-                  caller: Actor = Depends(api_caller), session: Session = Depends(database_work)):
-    return answer(invoices.check_invoice(session, caller, invoice))

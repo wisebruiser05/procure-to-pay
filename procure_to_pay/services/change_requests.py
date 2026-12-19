@@ -1,10 +1,10 @@
 """change_requests.py - the approvals engine. Every change to the system's records goes through here.
 
-  submit_request   someone ASKS for a change (on a screen, or a program/agent with their API key).
+  submit_request   an Analyst ASKS for a change (through the MCP server, often via the agent).
                    It is checked and stored as PENDING. Nothing in the records changes yet.
-  decide_request   a second person, signed in on the screens, APPROVES (the change is checked again
-                   and made) or REJECTS it (nothing is changed). Never the person who asked.
-  list_requests    the approvals queue, e.g. "waiting for me".
+  decide_request   a Manager on the agent page APPROVES (the change is checked again and made) or
+                   REJECTS it (nothing is changed). Never the person who asked.
+  list_requests    the approvals queue.
 
 Nothing is ever deleted: a request ends as APPLIED or REJECTED, with who decided, when and why.
 """
@@ -18,7 +18,6 @@ from procure_to_pay.audit import audit_log
 from procure_to_pay.database.tables import ChangeRequest, ChangeRequestStatus, ChangeRequestType
 from procure_to_pay.services import goods_receipts, invoices, purchase_orders, suppliers
 from procure_to_pay.services.access_control import (
-    DECIDERS,
     Actor,
     Permission,
     require,
@@ -32,23 +31,20 @@ from procure_to_pay.services.suppliers import user_name
 # For each kind of change: how to check it when asked, and how to make it when approved.
 REQUEST_HANDLERS = {
     ChangeRequestType.CREATE_SUPPLIER: (suppliers.prepare_create_supplier, suppliers.apply_create_supplier),
-    ChangeRequestType.UPDATE_SUPPLIER: (suppliers.prepare_update_supplier, suppliers.apply_update_supplier),
-    ChangeRequestType.CHANGE_SUPPLIER_BANK_ACCOUNT: (suppliers.prepare_bank_change, suppliers.apply_bank_change),
+    ChangeRequestType.UPDATE_SUPPLIER_STATUS: (suppliers.prepare_update_supplier_status,
+                                               suppliers.apply_update_supplier_status),
     ChangeRequestType.CREATE_PURCHASE_ORDER: (purchase_orders.prepare_create_purchase_order,
                                               purchase_orders.apply_create_purchase_order),
-    ChangeRequestType.CANCEL_PURCHASE_ORDER: (purchase_orders.prepare_cancel_purchase_order,
-                                              purchase_orders.apply_cancel_purchase_order),
-    ChangeRequestType.CLOSE_PURCHASE_ORDER: (purchase_orders.prepare_close_purchase_order,
-                                             purchase_orders.apply_close_purchase_order),
+    ChangeRequestType.UPDATE_PURCHASE_ORDER_STATUS: (purchase_orders.prepare_update_purchase_order_status,
+                                                     purchase_orders.apply_update_purchase_order_status),
     ChangeRequestType.RECORD_GOODS_RECEIPT: (goods_receipts.prepare_record_goods_receipt,
                                              goods_receipts.apply_record_goods_receipt),
     ChangeRequestType.RECORD_INVOICE: (invoices.prepare_record_invoice, invoices.apply_record_invoice),
     ChangeRequestType.UPDATE_INVOICE_STATUS: (invoices.prepare_update_invoice_status,
                                               invoices.apply_update_invoice_status),
 }
-# Changes that must always say why (a status change, blocking a supplier, a bank change).
-REASON_REQUIRED = {ChangeRequestType.UPDATE_INVOICE_STATUS, ChangeRequestType.UPDATE_SUPPLIER,
-                   ChangeRequestType.CHANGE_SUPPLIER_BANK_ACCOUNT}
+# Status changes must always say why.
+REASON_REQUIRED = {ChangeRequestType.UPDATE_INVOICE_STATUS, ChangeRequestType.UPDATE_PURCHASE_ORDER_STATUS}
 
 
 def request_details(session: Session, request: ChangeRequest) -> dict:
@@ -61,8 +57,7 @@ def request_details(session: Session, request: ChangeRequest) -> dict:
         "requested_via": request.requested_via_channel, "agent_name": request.agent_name, "run_id": request.run_id,
         "requested_at": request.requested_at, "decided_by": user_name(session, request.decided_by_user_id),
         "decided_at": request.decided_at, "decision_note": request.decision_note,
-        "result_summary": request.result_summary,
-        "can_be_decided_by": sorted(DECIDERS.get(request.request_type, set())),
+        "result_summary": request.result_summary, "can_be_decided_by": ["Manager"],
     }
 
 
@@ -102,8 +97,8 @@ def existing_request(session: Session, request_id) -> ChangeRequest:
 
 
 def decide_request(session: Session, actor: Actor, request_id, approve: bool, note: str = "") -> ChangeRequest:
-    """Approve (check again, then make the change) or reject (change nothing). Needs a person on screen
-    with the right role, who did not ask for the change."""
+    """Approve (check again, then make the change) or reject (change nothing). Needs a Manager on the
+    agent page who did not ask for the change."""
     request = existing_request(session, request_id)
     action = "approve request" if approve else "reject request"
     with audit_log.audited_action(actor, action, target_reference=request.target_reference,
@@ -135,11 +130,10 @@ def list_requests(session: Session, actor: Actor, status: str | None = None, req
                   limit: int | None = None, offset: int | None = None) -> dict:
     require(actor, Permission.VIEW_RECORDS)
     query = select(ChangeRequest)
-    if waiting_for_me:
-        my_types = [kind for kind, roles in DECIDERS.items() if actor.role in roles]
+    if waiting_for_me:  # nothing waits for an Analyst: only a Manager decides
         query = query.where(ChangeRequest.status == ChangeRequestStatus.PENDING,
-                            ChangeRequest.request_type.in_(my_types),
-                            ChangeRequest.requested_by_user_id != actor.user_id)
+                            ChangeRequest.requested_by_user_id != actor.user_id,
+                            ChangeRequest.request_type.in_(list(REQUEST_HANDLERS) if actor.role == "Manager" else []))
     if requested_by_me:
         query = query.where(ChangeRequest.requested_by_user_id == actor.user_id)
     if status:

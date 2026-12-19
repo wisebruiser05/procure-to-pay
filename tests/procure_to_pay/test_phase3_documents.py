@@ -1,23 +1,23 @@
-"""Phase 3: the company's PDF documents are searchable, and every answer comes with a citation."""
+"""The AP policy and the seven contracts are searchable, and every answer comes with a citation."""
 
 import pytest
 
 from procure_to_pay.documents import document_search
 from procure_to_pay.documents.document_ingestion import ingest_all_documents
-from procure_to_pay.services.errors import BusinessRuleError, NotAllowed
-from tests.procure_to_pay.conftest import acting
+from procure_to_pay.services.errors import BusinessRuleError
+from tests.procure_to_pay.conftest import ANALYST, MANAGER, acting
 
 
 @pytest.fixture(scope="module")
 def documents_indexed(company_loaded):
     first = ingest_all_documents()
-    assert set(first.values()) == {"added"} and len(first) == 11
+    assert set(first.values()) == {"added"} and len(first) == 8
     return first
 
 
 @pytest.fixture
 def analyst(session, documents_indexed):
-    return acting(session, "asha.rao")
+    return acting(session, ANALYST)
 
 
 def test_indexing_again_changes_nothing(documents_indexed):
@@ -32,9 +32,9 @@ def test_every_policy_rule_is_its_own_citable_section(session, analyst):
 
 @pytest.mark.parametrize("question, expected_citation", [
     ("How far may the invoice unit price differ from the purchase order price?", "ap-policy.pdf §AP-4.1"),
-    ("What must be done before changing a supplier's bank account?", "supplier-master-data-policy.pdf §SM-4.1"),
-    ("Which tax applies when the supplier is in another state?", "gst-invoice-compliance-guide.pdf §GST-3.2"),
-    ("Who must approve an invoice above five lakh rupees?", "ap-policy.pdf §AP-7.6"),
+    ("Who approves an invoice for payment, and where?", "ap-policy.pdf §AP-2.2"),
+    ("What happens to an invoice from a blocked supplier?", "ap-policy.pdf §AP-7.8"),
+    ("Can the person who asked for a change also approve it?", "ap-policy.pdf §AP-2.4"),
 ])
 def test_questions_find_the_right_rule(session, analyst, question, expected_citation):
     citations = [hit["citation"] for hit in document_search.search_documents(session, analyst, question)]
@@ -59,6 +59,6 @@ def test_empty_questions_and_unknown_sections_get_a_clear_answer(session, analys
         document_search.get_document_section(session, analyst, "ap-policy.pdf", "AP-99")
 
 
-def test_admin_cannot_read_business_documents(session, documents_indexed):
-    with pytest.raises(NotAllowed):
-        document_search.search_documents(session, acting(session, "arjun.nair"), "price tolerance")
+def test_both_roles_can_read_the_documents(session, documents_indexed):
+    for person in (ANALYST, MANAGER):
+        assert document_search.search_documents(session, acting(session, person), "price tolerance")

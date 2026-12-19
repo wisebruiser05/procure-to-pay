@@ -1,13 +1,13 @@
 """errors.py - the kinds of "no" the system can say, each with a message a person can read.
 
-Screens show the message on the page, the REST API returns it as {"error": "..."}, and the MCP
+The REST API returns the message as {"error": "..."}, the agent page shows it, and the MCP
 server passes it on as "REFUSED: ..." or "ERROR: ...". Nothing ever crashes with a raw traceback.
 """
 
 
 class NotAllowed(Exception):
     """The person (or the program acting for them) is not allowed to do this.
-    Example: an Analyst trying to approve an invoice for payment."""
+    Example: an Analyst trying to approve a request."""
 
 
 class BusinessRuleError(Exception):

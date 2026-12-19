@@ -7,7 +7,7 @@ A GSTIN has 15 characters, for example 27AAECA4321M1Z?:
   Z           always the letter Z
   ?           a check character computed from the first 14, so typing mistakes are caught
 
-The same check is used by the GST checks in procure_to_pay/services/gst_checks.py.
+The demo data and documents use it, so every GSTIN in them is valid.
 """
 
 import re

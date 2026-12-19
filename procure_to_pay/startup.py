@@ -1,5 +1,6 @@
 """startup.py - what the system container does when it starts, in order.
 
+  0. refuse to start without the two program keys (PROCURE_TO_PAY_MCP_KEY, PROCURE_TO_PAY_PAGE_KEY)
   1. upgrade the database to the newest version (Alembic migrations)
   2. load the demo company data (only the first time: the database is empty)
   3. index the company documents (PDFs) for search - only new or changed files
@@ -17,7 +18,7 @@ from alembic.config import Config
 
 from procure_to_pay.documents.document_ingestion import ingest_all_documents
 from procure_to_pay.seed_data.load_seed_data import load_everything
-from procure_to_pay.settings import PROJECT_ROOT
+from procure_to_pay.settings import PROJECT_ROOT, get_settings, require_keys
 
 logger = logging.getLogger("procure_to_pay.startup")
 
@@ -29,6 +30,7 @@ def upgrade_database_to_latest_version() -> None:
 
 
 def prepare_everything() -> None:
+    require_keys(get_settings())
     upgrade_database_to_latest_version()
     load_everything()
     ingest_all_documents()

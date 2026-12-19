@@ -41,12 +41,11 @@ def initials(name: str) -> str:
 
 @lru_cache(maxsize=1)
 def known_personal_names() -> tuple[str, ...]:
-    """Names of real-looking people in the company data, longest first (so 'Neha Kulkarni' is
-    replaced before 'Neha' would be)."""
+    """Names of real-looking people in the company data, longest first (so 'Asha Rao' is
+    replaced before 'Asha' would be)."""
     from procure_to_pay.seed_data import company_data
 
     names = {user["full_name"] for user in company_data.USERS}
-    names |= {user["username"] for user in company_data.USERS}
     names |= {supplier["contact_name"] for supplier in company_data.SUPPLIERS}
     names.add(company_data.PENDING_NEW_SUPPLIER["contact_name"])
     return tuple(sorted(names, key=len, reverse=True))

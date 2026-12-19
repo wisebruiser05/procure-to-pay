@@ -1,51 +1,52 @@
 ---
 document_type: policy
 document_number: AP-POL-2026
-version: 3.2
+version: 4.0
 owner: Finance Controller
 approved_by: Board Audit Committee
 effective_date: 1 April 2026
-last_revised: 1 December 2026
+last_revised: 19 December 2026
 classification: Internal
 revision: 1.0 | 1 April 2024 | First issue
 revision: 2.0 | 1 April 2025 | Three-way match tolerance set at 2%; duplicate rules added
 revision: 3.0 | 1 April 2026 | Maker-checker, roles and audit rules; GST checks moved to the GST guide
-revision: 3.2 | 1 December 2026 | High-value invoices above INR 5,00,000 need two Managers (AP-7.6); status changes (AP-10)
+revision: 3.2 | 1 December 2026 | Status changes (AP-10)
+revision: 4.0 | 19 December 2026 | Two roles, approvals on the agent page; two-Manager approval and GST routing withdrawn
 ---
 
 # Accounts Payable Policy
 
 ## AP-1 Purpose and scope
 
-This policy sets how supplier invoices are received, checked, routed and approved before payment. It applies to every invoice for goods bought on a purchase order (PO). Making payments and tax filing are handled by Treasury and Tax and are outside this policy. Related documents: the Procurement and Purchase Order Policy (PR-POL-2026), the Supplier Master Data Policy (SM-POL-2026) and the GST Invoice Compliance Guide (GST-GUIDE-2026).
+This policy sets how supplier invoices are received, checked, routed and approved before payment. It applies to every invoice for goods bought on a purchase order (PO). Making payments and tax filing are handled by Treasury and Tax and are outside this policy. Agreed prices and payment terms are set in each supplier's contract.
 
 ## AP-2 Roles and approval authority
 
 ### AP-2.1 Analyst
 
-An AP Analyst receives invoices, records them in the Procure-to-Pay system, runs the three-way match and routes each invoice to the correct status. An Analyst may request that an invoice is recorded or that its status is changed, and may approve another Analyst's invoice-recording request. An Analyst may not approve an invoice for payment.
+An AP Analyst receives invoices, runs the three-way match and routes each invoice to the correct status. An Analyst may request changes to the Procure-to-Pay system: recording an invoice or changing its status, adding a supplier or changing its status, raising a purchase order or changing its status, and recording a goods receipt. An Analyst may not approve or reject any change.
 
 ### AP-2.2 Manager approval
 
-Only an AP Manager may approve an invoice for payment or reject it. Approval must be recorded in the Procure-to-Pay system by the Manager personally, and every approval must appear in the audit log with the Manager's role and the time.
+Only an AP Manager may approve or reject a change, including the recording of an invoice. The Manager decides personally on the agent page. When the Manager approves an invoice proposed as READY FOR APPROVAL, the invoice is approved for payment. Every approval must appear in the audit log with the Manager's role and the time.
 
 ### AP-2.3 Segregation of duties
 
-No change to the Procure-to-Pay system may be made by an automated agent without a person reviewing and approving it. Agents and other programs may read records and prepare requests only. They can never approve a request or an invoice.
+No change to the Procure-to-Pay system may be made by an automated agent without a person reviewing and approving it. Agents and other programs may read records and prepare requests only. They can never approve a request or an invoice; approvals are made only by a person on the agent page.
 
 ### AP-2.4 Maker-checker
 
 The person who requests a change can never approve the same change. A second person must decide. A request prepared by an AI agent counts as a request by the person who ran the agent.
 
-### AP-2.5 Procurement and Admin
+### AP-2.5 Acting in a role
 
-Procurement raises purchase orders and records goods receipts (see the Procurement and Purchase Order Policy, PR-POL-2026). Procurement may not record or approve invoices. The Admin role manages user accounts and API keys only and takes no business action.
+Each person works in the role chosen on the agent page (Analyst or Manager). The Procure-to-Pay system refuses any action the chosen role may not take, whether it comes from a person or from an agent acting for them.
 
 ## AP-3 Required documents
 
 ### AP-3.1 Purchase order reference
 
-Every invoice must quote a valid purchase order number issued to the same supplier. An invoice with no PO, with a PO issued to a different supplier, or with a cancelled PO, is routed as an exception or rejected.
+Every invoice must quote a valid purchase order number issued to the same supplier. An invoice with no PO, with a PO issued to a different supplier, or with a cancelled PO, is routed as an EXCEPTION.
 
 ### AP-3.2 Goods receipt
 
@@ -99,7 +100,7 @@ A duplicate must never be approved or paid. It is recorded with status DUPLICATE
 
 ### AP-7.1 Ready for approval
 
-An invoice that passes the PO and GRN checks (AP-3), the three-way match within tolerance (AP-4), the arithmetic checks (AP-5), the duplicate check (AP-6) and the GST checks (GST Invoice Compliance Guide, GST-GUIDE-2026) is routed as READY FOR APPROVAL.
+An invoice that passes the PO and GRN checks (AP-3), the three-way match within tolerance (AP-4), the arithmetic checks (AP-5), and the duplicate check (AP-6), from a supplier that is not blocked (AP-7.8), is routed as READY FOR APPROVAL.
 
 ### AP-7.2 On hold
 
@@ -115,19 +116,19 @@ If invoice data cannot be extracted with confidence, or the extracted line total
 
 ### AP-7.5 Approval
 
-Only invoices with status READY FOR APPROVAL may be approved for payment, and only by a Manager (AP-2.2).
+Only invoices proposed or recorded as READY FOR APPROVAL may be approved for payment, and only by a Manager (AP-2.2). The Manager's approval records the invoice as APPROVED.
 
-### AP-7.6 High-value invoices
+### AP-7.6 Withdrawn
 
-An invoice whose total is above INR 5,00,000 needs the approval of two different Managers. The invoice stays READY FOR APPROVAL, showing "approval 1 of 2", until the second Manager approves it. Either Manager may reject it.
+Withdrawn in version 4.0. One Manager's approval is enough for every invoice.
 
-### AP-7.7 GST exceptions
+### AP-7.7 Withdrawn
 
-An invoice that fails a GST check (an invalid GSTIN, a GSTIN that differs from the supplier master, the wrong type of GST or a wrong GST amount) is routed as an EXCEPTION and returned to the supplier for a corrected tax invoice (GST Invoice Compliance Guide, rule GST-6).
+Withdrawn in version 4.0. GST registration checks are made by the Tax team outside this policy; GST amounts are still part of the invoice arithmetic (AP-5.3).
 
 ### AP-7.8 Blocked suppliers
 
-An invoice from a blocked supplier may be recorded, but it may never be routed as READY FOR APPROVAL or approved while the supplier is blocked (Supplier Master Data Policy, rule SM-6.3).
+An invoice from a blocked supplier may be recorded, but it may never be routed as READY FOR APPROVAL or approved while the supplier is blocked. It is placed ON HOLD until the supplier is active again.
 
 ## AP-8 Payment terms
 
@@ -139,4 +140,4 @@ Every step taken on an invoice, by a person or an agent, is recorded in the audi
 
 ## AP-10 Changing an invoice's status
 
-An Analyst may request a change to a recorded invoice's routing status, for example from ON HOLD to READY FOR APPROVAL once the missing goods receipt has been recorded, or once a credit note has corrected the price. The request must give the reason and the policy rule, and a second person must approve it (AP-2.4). A status can never be changed to APPROVED this way: only a Manager's approval does that (AP-7.5).
+An Analyst may request a change to a recorded invoice's routing status, for example from ON HOLD to READY FOR APPROVAL once the missing goods receipt has been recorded, or once a credit note has corrected the price. The request must give the reason and the policy rule, and a Manager must approve it (AP-2.2, AP-2.4). When the Manager approves a change to READY FOR APPROVAL, the invoice is approved for payment (AP-7.5).

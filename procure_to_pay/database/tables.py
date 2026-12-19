@@ -14,7 +14,6 @@ from enum import StrEnum
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
-    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -40,26 +39,16 @@ PERCENT = Numeric(5, 2)  # e.g. 18.00 for an 18% GST rate
 
 
 class Role(StrEnum):
-    PROCUREMENT = "Procurement"
-    ANALYST = "Analyst"
-    MANAGER = "Manager"
-    ADMIN = "Admin"
+    ANALYST = "Analyst"  # reads invoices and asks for changes
+    MANAGER = "Manager"  # approves or rejects changes, on the agent page only
 
 
 class Channel(StrEnum):
     """How a request reached the system."""
 
-    SCREEN = "screen"  # a person on the system's own web screens
-    API = "api"  # a program calling the REST API directly
-    MCP = "mcp"  # an MCP client (Claude Code, VS Code, our agents) through the Procure-to-Pay MCP server
-    AGENT = "agent"  # the AP agent platform (sub-project B)
-
-
-class ApiKeyKind(StrEnum):
-    """Where a key came from."""
-
-    PERSONAL = "personal"  # made by the Admin on the screens; works until revoked
-    AGENT = "agent"  # issued when a person signs in to the agent app; 60 minutes, or until sign-out
+    MCP = "mcp"  # through the Procure-to-Pay MCP server (our agents, Claude Code, VS Code)
+    AGENT = "agent"  # an agent recording its own steps
+    PAGE = "page"  # a person on the agent page: the only way to approve or reject
 
 
 # A supplier or purchase order exists as a row only once a Manager has approved it. Until then it is a
@@ -80,9 +69,7 @@ class InvoiceStatus(StrEnum):
     ON_HOLD = "on_hold"
     DUPLICATE = "duplicate"
     EXCEPTION = "exception"
-    APPROVED = "approved"
-    REJECTED = "rejected"
-    PAID = "paid"  # set only by Treasury's payment run, which is outside this system
+    APPROVED = "approved"  # a Manager approved it on the agent page (paying it is outside this system)
 
 
 # The routing statuses an Analyst (or an agent on their behalf) may record an invoice with.
@@ -92,17 +79,16 @@ ROUTING_STATUSES = (
     InvoiceStatus.DUPLICATE,
     InvoiceStatus.EXCEPTION,
 )
-# An invoice still to be paid: the "due this week" and "overdue" figures count only these.
-UNPAID_STATUSES = (InvoiceStatus.READY_FOR_APPROVAL, InvoiceStatus.ON_HOLD, InvoiceStatus.EXCEPTION, InvoiceStatus.APPROVED)
 
 
 class ChangeRequestType(StrEnum):
+    """The seven changes the capstone asks for: create and status-update for suppliers, purchase orders
+    and invoices, and recording goods receipts."""
+
     CREATE_SUPPLIER = "create_supplier"
-    UPDATE_SUPPLIER = "update_supplier"
-    CHANGE_SUPPLIER_BANK_ACCOUNT = "change_supplier_bank_account"
+    UPDATE_SUPPLIER_STATUS = "update_supplier_status"  # active <-> blocked
     CREATE_PURCHASE_ORDER = "create_purchase_order"
-    CANCEL_PURCHASE_ORDER = "cancel_purchase_order"
-    CLOSE_PURCHASE_ORDER = "close_purchase_order"  # the rest of a part-delivered order will not come
+    UPDATE_PURCHASE_ORDER_STATUS = "update_purchase_order_status"  # open -> closed or cancelled
     RECORD_GOODS_RECEIPT = "record_goods_receipt"
     RECORD_INVOICE = "record_invoice"
     UPDATE_INVOICE_STATUS = "update_invoice_status"
@@ -132,40 +118,11 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     employee_code: Mapped[str] = mapped_column(String(20), unique=True)  # e.g. EMP-104, shown in the audit log
-    username: Mapped[str] = mapped_column(String(60), unique=True)
     full_name: Mapped[str] = mapped_column(String(120))
     role: Mapped[str] = mapped_column(String(20))
     job_title: Mapped[str] = mapped_column(String(120), default="")
     email: Mapped[str] = mapped_column(String(160), default="")
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    # The password, scrambled one way (scrypt with a random salt): it can be checked, never read back.
-    password_hash: Mapped[str | None] = mapped_column(String(200))
-    last_signed_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
-
-
-class ApiKey(Base):
-    """A secret key a program uses to act for one person. Only a hash of the key is stored."""
-
-    __tablename__ = "api_keys"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    label: Mapped[str] = mapped_column(String(120))
-    key_prefix: Mapped[str] = mapped_column(String(16))  # first characters, so people can recognise the key
-    key_hash: Mapped[str] = mapped_column(String(64), unique=True)  # SHA-256 of the full key
-    created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
-    created_at: Mapped[datetime] = _created_at()
-    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    kind: Mapped[str] = mapped_column(String(10), default=ApiKeyKind.PERSONAL,
-                                      server_default=ApiKeyKind.PERSONAL.value)
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # agent keys only
-
-    user: Mapped[User] = relationship(foreign_keys=[user_id])
-
-
-# ----------------------------------------------------------------- master data
 
 
 class Supplier(Base):
@@ -186,8 +143,6 @@ class Supplier(Base):
     bank_name: Mapped[str] = mapped_column(String(120))
     bank_account_number: Mapped[str] = mapped_column(String(30))  # personal data
     bank_ifsc: Mapped[str] = mapped_column(String(11))
-    bank_details_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    bank_details_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     payment_terms_days: Mapped[int] = mapped_column(Integer, default=30)
     contract_document: Mapped[str | None] = mapped_column(String(120))  # file in company_documents
     status: Mapped[str] = mapped_column(String(20), default=SupplierStatus.ACTIVE)
@@ -320,15 +275,14 @@ class Invoice(Base):
     sgst_amount: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0.00"))
     igst_amount: Mapped[Decimal] = mapped_column(MONEY, default=Decimal("0.00"))
     total_amount: Mapped[Decimal] = mapped_column(MONEY)
-    due_date: Mapped[date] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(24))
     status_reason: Mapped[str] = mapped_column(Text, default="")
     policy_citations: Mapped[list] = mapped_column(JSONB, default=list)
-    check_results: Mapped[dict] = mapped_column(JSONB, default=dict)  # the checks shown as cards on the screen
+    check_results: Mapped[dict] = mapped_column(JSONB, default=dict)  # the checks the agent made, shown on the agent page
     file_sha256: Mapped[str | None] = mapped_column(String(64))  # fingerprint of the uploaded file
     file_name: Mapped[str | None] = mapped_column(String(200))
     page_count: Mapped[int | None] = mapped_column(Integer)
-    recorded_via_channel: Mapped[str] = mapped_column(String(10), default=Channel.SCREEN)
+    recorded_via_channel: Mapped[str] = mapped_column(String(10), default=Channel.MCP)
     run_id: Mapped[str | None] = mapped_column(String(64))  # the agent run that read this invoice, if any
     recorded_from_request_id: Mapped[int | None] = mapped_column(ForeignKey("change_requests.id"))
     created_at: Mapped[datetime] = _created_at()
@@ -339,8 +293,6 @@ class Invoice(Base):
     purchase_order: Mapped[PurchaseOrder | None] = relationship()
     lines: Mapped[list["InvoiceLine"]] = relationship(
         back_populates="invoice", order_by="InvoiceLine.line_number", cascade="all, delete-orphan")
-    approvals: Mapped[list["InvoiceApproval"]] = relationship(
-        back_populates="invoice", order_by="InvoiceApproval.approval_step")
 
 
 class InvoiceLine(Base):
@@ -359,26 +311,6 @@ class InvoiceLine(Base):
     invoice: Mapped[Invoice] = relationship(back_populates="lines")
 
 
-class InvoiceApproval(Base):
-    """One Manager's decision on paying an invoice. High-value invoices need two, by different Managers."""
-
-    __tablename__ = "invoice_approvals"
-    __table_args__ = (UniqueConstraint("invoice_id", "approver_user_id"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"))
-    approver_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    approval_step: Mapped[int] = mapped_column(Integer)  # 1, or 2 for the second approval of a high-value invoice
-    decision: Mapped[str] = mapped_column(String(10))  # approved | rejected
-    note: Mapped[str] = mapped_column(Text, default="")
-    decided_at: Mapped[datetime] = _created_at()
-
-    invoice: Mapped[Invoice] = relationship(back_populates="approvals")
-    approver: Mapped[User] = relationship()
-
-
-# ----------------------------------------------------------------- change control
-
 
 class ChangeRequest(Base):
     """Every change to the system waits here until a second person approves or rejects it."""
@@ -395,7 +327,7 @@ class ChangeRequest(Base):
     reason: Mapped[str] = mapped_column(Text, default="")
     policy_citations: Mapped[list] = mapped_column(JSONB, default=list)
     requested_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    requested_via_channel: Mapped[str] = mapped_column(String(10), default=Channel.SCREEN)
+    requested_via_channel: Mapped[str] = mapped_column(String(10), default=Channel.MCP)
     agent_name: Mapped[str | None] = mapped_column(String(60))  # which AI agent made the request, if any
     run_id: Mapped[str | None] = mapped_column(String(64))
     requested_at: Mapped[datetime] = _created_at()
@@ -421,7 +353,7 @@ class AuditEvent(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     occurred_at: Mapped[datetime] = _created_at()
     event_type: Mapped[str] = mapped_column(String(30))  # e.g. tool_call, change_requested, invoice_approved
-    action: Mapped[str] = mapped_column(String(120))  # e.g. the tool or screen action name
+    action: Mapped[str] = mapped_column(String(120))  # e.g. the API call, tool or decision
     outcome: Mapped[str] = mapped_column(String(10), default="success")  # success | refused | error
     channel: Mapped[str] = mapped_column(String(10))
     actor_employee_code: Mapped[str | None] = mapped_column(String(20))

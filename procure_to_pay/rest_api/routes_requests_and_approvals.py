@@ -1,11 +1,11 @@
-"""routes_requests_and_approvals.py - asking for changes, and why programs can never approve them.
+"""routes_requests_and_approvals.py - asking for changes, and deciding them.
 
-  POST /requests                  ask for a change; it waits as PENDING until a person approves it
-  GET  /requests, /requests/{id}  the approvals queue and one request
+  POST /requests                       an Analyst asks for a change; it waits as PENDING
+  GET  /requests, /requests/{id}       the approvals queue and one request
+  POST /requests/{id}/approve|reject   a Manager decides, on the agent page (page key only)
 
-Programs ASK, people DECIDE. The approve/reject endpoints exist so that a program that tries gets a
-clear, audited refusal instead of a mystery: approvals are made only by a person signed in on the
-Procure-to-Pay screens (ap-policy.pdf §AP-2.3).
+Programs ASK, people DECIDE. With the MCP server's key, approve and reject are refused and the
+refusal is written to the audit log (ap-policy.pdf §AP-2.3).
 """
 
 from typing import Any
@@ -15,9 +15,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from procure_to_pay.database.tables import ChangeRequestStatus, ChangeRequestType
-from procure_to_pay.rest_api.api_authentication import api_caller, database_work
+from procure_to_pay.rest_api.api_authentication import api_caller, database_work, page_caller
 from procure_to_pay.rest_api.json_answers import answer
-from procure_to_pay.services import change_requests, invoice_approvals
+from procure_to_pay.services import change_requests
 from procure_to_pay.services.access_control import Actor
 
 router = APIRouter()
@@ -45,14 +45,14 @@ class Decision(BaseModel):
 
 
 @router.post("/requests", tags=["requests"], status_code=201,
-             summary="Ask for a change (it waits for a person's approval on the screens)")
+             summary="Ask for a change (it waits for a Manager's approval on the agent page)")
 def submit_request(new_request: NewRequest, caller: Actor = Depends(api_caller),
                    session: Session = Depends(database_work)):
     request = change_requests.submit_request(session, caller, new_request.request_type, new_request.values,
                                              new_request.reason, new_request.policy_citations)
     session.commit()
     return answer({**change_requests.request_details(session, request),
-                   "next_step": "Waiting for approval by a person signed in on the Procure-to-Pay screens."},
+                   "next_step": "Waiting for a Manager's approval on the agent page (Approvals)."},
                   status_code=201)
 
 
@@ -71,22 +71,21 @@ def get_request(request_id: int, caller: Actor = Depends(api_caller), session: S
     return answer(change_requests.get_request(session, caller, request_id))
 
 
-@router.post("/requests/{request_id}/approve", tags=["approvals (people only)"],
-             summary="Always refused here: approvals are made by a person on the screens")
-def approve_request(request_id: int, decision: Decision, caller: Actor = Depends(api_caller),
+def decided(session: Session, caller: Actor, request_id: int, approve: bool, note: str):
+    request = change_requests.decide_request(session, caller, request_id, approve=approve, note=note)
+    session.commit()
+    return answer(change_requests.request_details(session, request))
+
+
+@router.post("/requests/{request_id}/approve", tags=["approvals (agent page only)"],
+             summary="A Manager approves: the change is checked again, then made (page key only)")
+def approve_request(request_id: int, decision: Decision, caller: Actor = Depends(page_caller),
                     session: Session = Depends(database_work)):
-    change_requests.decide_request(session, caller, request_id, approve=True, note=decision.note)  # refuses
+    return decided(session, caller, request_id, True, decision.note)
 
 
-@router.post("/requests/{request_id}/reject", tags=["approvals (people only)"],
-             summary="Always refused here: rejections are made by a person on the screens")
-def reject_request(request_id: int, decision: Decision, caller: Actor = Depends(api_caller),
+@router.post("/requests/{request_id}/reject", tags=["approvals (agent page only)"],
+             summary="A Manager rejects: nothing changes (page key only)")
+def reject_request(request_id: int, decision: Decision, caller: Actor = Depends(page_caller),
                    session: Session = Depends(database_work)):
-    change_requests.decide_request(session, caller, request_id, approve=False, note=decision.note)  # refuses
-
-
-@router.post("/invoices/{invoice_id}/approve", tags=["approvals (people only)"],
-             summary="Always refused here: only a Manager on the screens approves payment")
-def approve_invoice(invoice_id: int, decision: Decision, caller: Actor = Depends(api_caller),
-                    session: Session = Depends(database_work)):
-    invoice_approvals.approve_invoice(session, caller, invoice_id, decision.note)  # refuses
+    return decided(session, caller, request_id, False, decision.note)

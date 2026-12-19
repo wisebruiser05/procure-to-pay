@@ -4,20 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "procure-to-pay"
-version = "0.2.0"
+version = "0.3.0"
 description = "Level 3 capstone: Procure-to-Pay - the application, its MCP server, and the Procure-to-Pay agent for supplier invoices."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
 
 [project.optional-dependencies]
-# The company system: web screens, REST API, database, document search.
+# The company system (Level 3: data and REST API only, no screens): database, rules, document search.
 procure_to_pay = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
-    "jinja2>=3.1",
-    "python-multipart>=0.0.9",
-    "itsdangerous>=2.2",
     "sqlalchemy>=2.0.30",
     "psycopg[binary]>=3.2",
     "alembic>=1.13",
@@ -62,7 +59,7 @@ dev = ["pytest>=8", "httpx>=0.27"]
 include = ["procure_to_pay*"]  # also covers procure_to_pay_mcp and procure_to_pay_agent
 
 [tool.setuptools.package-data]
-procure_to_pay = ["web_screens/templates/**/*", "web_screens/static/**/*", "database/migrations/**/*",
+procure_to_pay = ["database/migrations/**/*",
        "seed_data/document_sources/*.md"]
 procure_to_pay_agent = ["prompts/*.txt", "agent_app/templates/*", "agent_app/static/*"]
 

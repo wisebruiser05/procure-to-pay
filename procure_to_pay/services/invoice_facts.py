@@ -1,8 +1,7 @@
 """invoice_facts.py - one common shape for "an invoice", wherever it comes from.
 
-An invoice reaches the checks in three ways: typed in on a screen, sent by a program (an agent or
-an MCP client) as JSON, or already stored in the database. All three are turned into InvoiceFacts,
-so every check is written once. Numbers become exact Decimals here; text that is not a number is
+An invoice reaches the checks in two ways: sent by a program (an agent or an MCP client) as JSON,
+or already stored in the database. Both are turned into InvoiceFacts, so every check is written once. Numbers become exact Decimals here; text that is not a number is
 reported as a clear error instead of crashing.
 """
 

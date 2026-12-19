@@ -1,9 +1,9 @@
-"""purchase_orders.py - purchase orders: looking them up, and asking to create, cancel or close one.
+"""purchase_orders.py - purchase orders: looking them up, and asking to create one or change its status.
 
-  create_purchase_order  only for an active supplier, only at the contract's agreed prices
-                         (procurement-policy.pdf §PR-3.1, §PR-3.2, §PR-3.4)
-  cancel_purchase_order  only while nothing has been received (§PR-4.1, §PR-4.2)
-  close_purchase_order   the rest of a part-delivered order will not come (§PR-4.2, §PR-6)
+  create_purchase_order         only for an active supplier (ap-policy.pdf §AP-7.8), only at the
+                                prices agreed in the supplier's contract (contract §3.1)
+  update_purchase_order_status  open -> cancelled (only while nothing was received), or
+                                open -> closed (part delivered; the rest will not come)
 
 A purchase order also closes by itself once everything ordered has been received and invoiced.
 """
@@ -37,14 +37,12 @@ from procure_to_pay.services.request_handling import (
     paged_results,
     pending_requests,
     quantity_text,
-    required_text,
 )
 from procure_to_pay.services.suppliers import existing_supplier, user_name
 from procure_to_pay.settings import today
 
-POLICY = "procurement-policy.pdf"
-INVOICE_STATUSES_THAT_COUNT = [status for status in InvoiceStatus
-                               if status not in (InvoiceStatus.DUPLICATE, InvoiceStatus.REJECTED)]
+BLOCKED_RULE = "ap-policy.pdf §AP-7.8"
+INVOICE_STATUSES_THAT_COUNT = [status for status in InvoiceStatus if status != InvoiceStatus.DUPLICATE]
 
 
 # ------------------------------------------------------------------------------------- quantities
@@ -138,8 +136,7 @@ def prepare_create_purchase_order(session: Session, actor: Actor, values: dict) 
     proposed = dict(values.get("purchase_order") or values)
     supplier = existing_supplier(session, proposed.get("supplier_id"))
     if supplier.status != SupplierStatus.ACTIVE:
-        raise BusinessRuleError(f"{supplier.name} is {supplier.status}: no new orders may be placed "
-                                f"({POLICY} §PR-3.4).")
+        raise BusinessRuleError(f"{supplier.name} is {supplier.status}: no new orders may be placed ({BLOCKED_RULE}).")
     order_date = to_date(proposed.get("order_date") or today(), "order date")
     expected = to_date(proposed["expected_delivery_date"], "expected delivery date") \
         if proposed.get("expected_delivery_date") else None
@@ -150,7 +147,7 @@ def prepare_create_purchase_order(session: Session, actor: Actor, values: dict) 
         item = session.get(Item, str(line.get("item_code") or "").strip().upper())
         if item is None or item.supplier_id != supplier.id:
             raise BusinessRuleError(f"Line {position}: item '{line.get('item_code')}' is not in {supplier.name}'s "
-                                    f"contract ({POLICY} §PR-3.2).")
+                                    f"contract ({supplier.contract_document} §3.1).")
         if item.item_code in seen:
             raise BusinessRuleError(f"Item {item.item_code} appears twice; put the whole quantity on one line.")
         seen.add(item.item_code)
@@ -161,7 +158,7 @@ def prepare_create_purchase_order(session: Session, actor: Actor, values: dict) 
         if item.agreed_unit_price is not None and price != item.agreed_unit_price:
             raise BusinessRuleError(f"Line {position} ({item.item_code}): {price} is not the contract price "
                                     f"{item.agreed_unit_price}. A different price needs a contract amendment first "
-                                    f"({POLICY} §PR-3.2; {supplier.contract_document} §3.2).")
+                                    f"({supplier.contract_document} §3.1).")
         lines.append({"item_code": item.item_code, "quantity": str(quantity), "unit_price": str(price)})
     if not lines:
         raise BusinessRuleError("A purchase order needs at least one line.")
@@ -176,7 +173,7 @@ def prepare_create_purchase_order(session: Session, actor: Actor, values: dict) 
                       "notes": str(proposed.get("notes") or ""), "lines": lines}
     return PreparedRequest(f"New {po_number} for {supplier.name}, {format_inr(total)} before GST", po_number,
                            {"purchase_order": purchase_order},
-                           policy_citations=[f"{POLICY} §PR-3.1", f"{POLICY} §PR-3.2", f"{POLICY} §PR-3.4"])
+                           policy_citations=[f"{supplier.contract_document} §3.1"] if supplier.contract_document else [])
 
 
 def apply_create_purchase_order(session: Session, request: ChangeRequest, decider: Actor) -> str:
@@ -184,7 +181,7 @@ def apply_create_purchase_order(session: Session, request: ChangeRequest, decide
     supplier = existing_supplier(session, proposed["supplier_id"])
     if supplier.status != SupplierStatus.ACTIVE:
         raise BusinessRuleError(f"{supplier.name} was {supplier.status} while this request waited: the order cannot "
-                                f"be placed ({POLICY} §PR-3.4). Reject the request instead.")
+                                f"be placed ({BLOCKED_RULE}). Reject the request instead.")
     po_number = proposed["po_number"]
     if session.get(PurchaseOrder, po_number):
         po_number = next_reference("PO-", list(session.scalars(select(PurchaseOrder.po_number))), 4)
@@ -206,54 +203,35 @@ def apply_create_purchase_order(session: Session, request: ChangeRequest, decide
     return f"{po_number} placed with {supplier.name}."
 
 
-# ------------------------------------------------------------------------------------- cancel and close
+# ------------------------------------------------------------------------------------- update_purchase_order_status
 
-def prepare_cancel_purchase_order(session: Session, actor: Actor, values: dict) -> PreparedRequest:
-    purchase_order = existing_purchase_order(session, values.get("po_number"))
-    reason = required_text(values, "reason", "reason for cancelling")
-    check_can_cancel(purchase_order)
-    return PreparedRequest(f"Cancel {purchase_order.po_number} ({purchase_order.supplier.name})",
-                           purchase_order.po_number, {"po_number": purchase_order.po_number, "reason": reason},
-                           {"status": purchase_order.status}, [f"{POLICY} §PR-4.1", f"{POLICY} §PR-4.2"])
-
-
-def check_can_cancel(purchase_order: PurchaseOrder) -> None:
-    if purchase_order.status != PurchaseOrderStatus.OPEN:
-        raise BusinessRuleError(f"{purchase_order.po_number} is {purchase_order.status}; only an open order can be "
-                                "cancelled.")
-    if purchase_order.goods_receipts:
-        raise BusinessRuleError(f"Goods have already been received on {purchase_order.po_number}, so it cannot be "
-                                f"cancelled; ask to close it instead ({POLICY} §PR-4.2).")
-
-
-def apply_cancel_purchase_order(session: Session, request: ChangeRequest, decider: Actor) -> str:
-    purchase_order = existing_purchase_order(session, request.proposed_values["po_number"])
-    check_can_cancel(purchase_order)
-    purchase_order.status = PurchaseOrderStatus.CANCELLED
-    purchase_order.notes = f"Cancelled: {request.proposed_values['reason']}"
-    return f"{purchase_order.po_number} cancelled. Tell the supplier in writing today ({POLICY} §PR-4.1)."
-
-
-def check_can_close(purchase_order: PurchaseOrder) -> None:
+def check_status_change(purchase_order: PurchaseOrder, new_status: str) -> None:
+    if new_status not in (PurchaseOrderStatus.CLOSED, PurchaseOrderStatus.CANCELLED):
+        raise BusinessRuleError("An open purchase order can be changed to 'closed' or 'cancelled'.")
     if purchase_order.status != PurchaseOrderStatus.OPEN:
         raise BusinessRuleError(f"{purchase_order.po_number} is already {purchase_order.status}.")
-    if not purchase_order.goods_receipts:
+    if new_status == PurchaseOrderStatus.CANCELLED and purchase_order.goods_receipts:
+        raise BusinessRuleError(f"Goods have already been received on {purchase_order.po_number}, so it cannot be "
+                                "cancelled; ask to close it instead.")
+    if new_status == PurchaseOrderStatus.CLOSED and not purchase_order.goods_receipts:
         raise BusinessRuleError(f"Nothing has been received on {purchase_order.po_number}: cancel it instead of "
-                                f"closing it ({POLICY} §PR-4.1).")
+                                "closing it.")
 
 
-def prepare_close_purchase_order(session: Session, actor: Actor, values: dict) -> PreparedRequest:
+def prepare_update_purchase_order_status(session: Session, actor: Actor, values: dict) -> PreparedRequest:
     purchase_order = existing_purchase_order(session, values.get("po_number"))
-    reason = required_text(values, "reason", "reason the rest will not be delivered")
-    check_can_close(purchase_order)
-    return PreparedRequest(f"Close {purchase_order.po_number} ({purchase_order.supplier.name}): rest not coming",
-                           purchase_order.po_number, {"po_number": purchase_order.po_number, "reason": reason},
-                           {"status": purchase_order.status}, [f"{POLICY} §PR-4.2", f"{POLICY} §PR-6"])
+    new_status = str(values.get("new_status") or "").strip().lower()
+    check_status_change(purchase_order, new_status)
+    return PreparedRequest(f"{purchase_order.po_number} ({purchase_order.supplier.name}): "
+                           f"{purchase_order.status.upper()} → {new_status.upper()}", purchase_order.po_number,
+                           {"po_number": purchase_order.po_number, "new_status": new_status},
+                           {"status": purchase_order.status})
 
 
-def apply_close_purchase_order(session: Session, request: ChangeRequest, decider: Actor) -> str:
+def apply_update_purchase_order_status(session: Session, request: ChangeRequest, decider: Actor) -> str:
     purchase_order = existing_purchase_order(session, request.proposed_values["po_number"])
-    check_can_close(purchase_order)
-    purchase_order.status = PurchaseOrderStatus.CLOSED
-    purchase_order.notes = f"Closed: {request.proposed_values['reason']}"
-    return f"{purchase_order.po_number} closed; no more goods receipts will be accepted ({POLICY} §PR-6)."
+    new_status = request.proposed_values["new_status"]
+    check_status_change(purchase_order, new_status)
+    purchase_order.status = new_status
+    purchase_order.notes = f"{new_status.capitalize()}: {request.reason}"
+    return f"{purchase_order.po_number} is now {new_status}."

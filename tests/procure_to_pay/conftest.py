@@ -26,13 +26,17 @@ TEST_DATABASE_URL = os.environ.get("PROCURE_TO_PAY_TEST_DATABASE_URL") or local_
 os.environ["PROCURE_TO_PAY_DATABASE_URL"] = TEST_DATABASE_URL
 if not os.environ.get("PROCURE_TO_PAY_DEMO_TODAY"):  # unset, or empty as Docker Compose may pass it
     os.environ["PROCURE_TO_PAY_DEMO_TODAY"] = "2026-12-19"
-DEMO_PASSWORD = "Demo-password-2026"  # only for the throw-away test database
-os.environ["PROCURE_TO_PAY_DEMO_USER_PASSWORD"] = DEMO_PASSWORD
+# Two throw-away program keys, only for the test database (the real ones live in .env).
+TEST_MCP_KEY = "test-mcp-key-0123456789abcdef"
+TEST_PAGE_KEY = "test-page-key-0123456789abcdef"
+os.environ["PROCURE_TO_PAY_MCP_KEY"] = TEST_MCP_KEY
+os.environ["PROCURE_TO_PAY_PAGE_KEY"] = TEST_PAGE_KEY
+ANALYST, SECOND_ANALYST, MANAGER = "EMP-102", "EMP-103", "EMP-104"
 
 from sqlalchemy import text  # noqa: E402
 
 from procure_to_pay.database.connection import get_engine, get_session_factory  # noqa: E402
-from procure_to_pay.database.tables import Channel, User  # noqa: E402
+from procure_to_pay.database.tables import Channel  # noqa: E402
 from procure_to_pay.services.access_control import Actor  # noqa: E402
 from procure_to_pay.settings import get_settings  # noqa: E402
 from procure_to_pay.startup import upgrade_database_to_latest_version  # noqa: E402
@@ -76,9 +80,21 @@ def session(company_loaded):
     work.close()
 
 
-def acting(session, username: str, channel: str = Channel.SCREEN, agent_name: str | None = None) -> Actor:
-    """Who is acting: a demo person, on the screens or through a program."""
-    from sqlalchemy import select
+def acting(session, employee_code: str, channel: str = Channel.PAGE, agent_name: str | None = None) -> Actor:
+    """Who is acting: a demo person, on the agent page or through the MCP server / an agent."""
+    from procure_to_pay.services.people import actor_for
 
-    user = session.scalar(select(User).where(User.username == username))
-    return Actor.from_user(user, channel=channel, agent_name=agent_name, run_id="test-run" if agent_name else None)
+    return actor_for(session, employee_code, channel, agent_name, "test-run" if agent_name else None)
+
+
+def headers(key: str, employee_code: str, **extra: str) -> dict:
+    """The headers a program sends: its key, and the person it acts for."""
+    return {"Authorization": f"Bearer {key}", "X-Acting-As": employee_code, **extra}
+
+
+def mcp_headers(employee_code: str, **extra: str) -> dict:
+    return headers(TEST_MCP_KEY, employee_code, **extra)
+
+
+def page_headers(employee_code: str, **extra: str) -> dict:
+    return headers(TEST_PAGE_KEY, employee_code, **extra)
