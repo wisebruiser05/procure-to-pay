@@ -62,8 +62,9 @@ def list_requests(status: ChangeRequestStatus | None = None, request_type: Chang
                   requested_by_me: bool = Query(False, description="Requests the key's owner made"),
                   limit: int | None = Query(None, ge=1), offset: int | None = Query(None, ge=0),
                   caller: Actor = Depends(api_caller), session: Session = Depends(database_work)):
-    return answer(change_requests.list_requests(session, caller, status, request_type, waiting_for_me,
-                                                requested_by_me, limit, offset))
+    return answer(change_requests.list_requests(session, caller, status=status, request_type=request_type,
+                                                waiting_for_me=waiting_for_me, requested_by_me=requested_by_me,
+                                                limit=limit, offset=offset))
 
 
 @router.get("/requests/{request_id}", tags=["requests"], summary="One change request and its decision")

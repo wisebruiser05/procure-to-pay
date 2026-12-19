@@ -1,9 +1,9 @@
 """matching.py - Matching: checks a read invoice against the company's records. Exact code, no AI.
 
-Through the MCP server (with the person's agent key) it looks up the purchase order, its supplier, the
-goods received and possible duplicates (recorded invoices and ones waiting in Approvals), and asks the
-system for its own GST and supplier-status checks. It applies the AP rules in reasoning/ and, for a price
-outside the tolerance, quotes the supplier's signed contract (AC2). Every check carries its citations.
+Through the MCP server (acting for the person chosen on the agent page) it looks up the purchase order,
+its supplier (and whether it is blocked), the goods received and possible duplicates (recorded invoices
+and ones waiting in Approvals). It applies the AP rules in reasoning/ and, for a price outside the
+tolerance, quotes the supplier's signed contract (AC2). Every check carries its citations.
 """
 
 from procure_to_pay_agent.harness.audit_steps import StepRecorder
@@ -11,9 +11,6 @@ from procure_to_pay_agent.harness.mcp_connection import CompanySystem
 from procure_to_pay_agent.problems import ToolFailed
 from procure_to_pay_agent.reasoning.matching import check_duplicates, three_way_match
 from procure_to_pay_agent.reasoning.rules import cite
-
-SYSTEM_CHECKS = ("gst", "supplier_status")  # the system's own checks Matching takes over as they are
-
 
 def for_the_system(invoice: dict, supplier_id: str | None) -> dict:
     """The read invoice in the shape the application's invoice tools expect."""
@@ -80,10 +77,12 @@ class Matching:
             checks.append(check("Not a duplicate", not duplicate["is_duplicate"],
                                 [duplicate["message"]] if duplicate["is_duplicate"] else [],
                                 [cite(rule) for rule in ("AP-6.1", "AP-6.2", "AP-6.3")]))
-            answer = await self.look_up("check_invoice", {"invoice": shaped})
-            system = {item["key"]: item for item in answer.get("checks", []) if item["key"] in SYSTEM_CHECKS}
-            for item in system.values():
-                checks.append(check(item["title"], item["passed"], item["problems"], item["citations"]))
+            blocked = supplier.get("status") == "blocked"
+            status_check = check("Supplier not blocked", not blocked,
+                                 [f"{supplier.get('name')} is blocked: {supplier.get('status_reason')}"] if blocked else [],
+                                 [cite("AP-7.8")])
+            system = {"supplier_status": status_check}
+            checks.append(status_check)
         failed = sum(not item["passed"] for item in checks)
         await self.recorder.record("matching", f"{len(checks)} checks, {failed} failed", "success",
                                    {"po_number": po_number, "failed": [item["name"] for item in checks if not item["passed"]]})

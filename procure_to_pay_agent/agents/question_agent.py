@@ -20,8 +20,8 @@ from procure_to_pay_agent.harness.model_calls import ModelCaller
 from procure_to_pay_agent.problems import AgentProblem, ToolFailed, ToolRefused
 
 PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
-LOOK_UP_TOOLS = ("who_am_i", "search_suppliers", "get_supplier", "search_purchase_orders", "get_purchase_order",
-                 "get_goods_receipts", "search_invoices", "get_invoice", "list_requests", "get_request",
+LOOK_UP_TOOLS = ("search_suppliers", "get_supplier", "search_purchase_orders", "get_purchase_order",
+                 "get_goods_receipts", "search_invoices", "get_invoice", "find_duplicate_invoices", "list_requests",
                  "search_documents", "get_document_section", "get_contract_price")
 LONGEST_QUESTION = 1000
 COULD_NOT_CONFIRM = ("I couldn't confirm that from the company's records, so I won't guess. Try asking about a "

@@ -3,8 +3,8 @@
   propose            the status the policy demands, from the checks (AP-7), with reasons and citations.
                      The model never decides the status, and every amount is worked out here by code.
   send_for_approval  the ONLY change the agent can ask for: one MCP call, request_record_invoice, made
-                     when the person clicks "Send for approval". A person then decides on the Approvals
-                     screen; nothing the agent holds can approve.
+                     when the Analyst clicks "Send for approval". The Manager then decides in the agent
+                     page's Approvals view; nothing the agent holds can approve.
   build_team         the real agents, ready for run_graph.
 """
 
@@ -43,9 +43,7 @@ def propose(state: dict) -> dict:
     if decision["rule"] == "AP-3.1" and found.get("match") is None:
         decision["reasons"] = [p for item in state.get("checks", []) if not item["passed"] for p in item["problems"]]
     system = found.get("system", {})
-    gst, supplier = system.get("gst"), system.get("supplier_status")
-    if gst and not gst["passed"] and decision["status"] != "duplicate":
-        decision = {"status": "exception", "rule": "AP-7.7", "citation": cite("AP-7.7"), "reasons": gst["problems"]}
+    supplier = system.get("supplier_status")
     if supplier and not supplier["passed"] and decision["status"] == "ready_for_approval":
         decision = {"status": "on_hold", "rule": "AP-7.8", "citation": cite("AP-7.8"), "reasons": supplier["problems"]}
     if state.get("injection_suspected"):  # a person must look, whatever the checks say

@@ -101,6 +101,16 @@ def test_lists_come_in_pages_of_at_most_fifty(client):
     assert len(page["results"]) == min(50, len(data.INVOICE_HISTORY))
 
 
+def test_asking_for_a_page_size_never_filters_the_requests(client):
+    everything = client.get("/api/v1/requests", headers=page_headers(MANAGER)).json()
+    paged = client.get("/api/v1/requests", params={"limit": 50}, headers=page_headers(MANAGER)).json()
+    pending = client.get("/api/v1/requests", params={"status": "pending", "limit": 50},
+                         headers=page_headers(MANAGER)).json()
+    assert paged["total"] == everything["total"] and pending["total"] >= 3
+    assert client.get("/api/v1/requests", params={"limit": 2, "offset": 2},
+                      headers=page_headers(MANAGER)).json()["offset"] == 2
+
+
 def test_money_is_exact_text_never_a_rounded_number(client):
     purchase_order = client.get("/api/v1/purchase-orders/PO-1002", headers=via_mcp()).json()
     line = purchase_order["lines"][0]

@@ -1,0 +1,36 @@
+{% extends "layout.html" %}
+{% block content %}
+<section class="card">
+  <h1>Audit log</h1>
+  <p class="hint">Every look-up, request, decision, refusal and agent step, newest first. Personal data is masked.
+     Nothing here can be changed or deleted.</p>
+  {% if person %}
+  <form method="get" action="/audit-log" class="filter">
+    <label for="run-id">Show one agent run</label>
+    <input id="run-id" name="run_id" value="{{ run_id }}" maxlength="64" placeholder="e.g. run-3f9c2a1b7d4e5f60">
+    <button type="submit">Filter</button>{% if run_id %} <a href="/audit-log">Show everything</a>{% endif %}
+  </form>
+  <p class="hint">{{ total }} line{{ "s" if total != 1 }}{% if run_id %} for run {{ run_id }}{% endif %} · page {{ page }} of {{ pages }}</p>
+  <table class="audit">
+    <thead><tr><th>When</th><th>Who</th><th>Channel</th><th>What</th><th>Outcome</th><th>Run</th></tr></thead>
+    <tbody>
+    {% for event in events %}
+      <tr class="{{ event.outcome }}"><td>{{ event.occurred_at[:19] | replace("T", " ") }}</td>
+        <td>{{ event.actor_employee_code or "—" }}{% if event.actor_role %} · {{ event.actor_role }}{% endif %}</td>
+        <td>{{ event.channel }}{% if event.agent_name %} · {{ event.agent_name }}{% endif %}</td>
+        <td>{{ event.action }}{% if event.target_reference %} <span class="cite">{{ event.target_reference }}</span>{% endif %}
+          {% if event.details.problem or event.details.reason %}<span class="problem">{{ event.details.problem or event.details.reason }}</span>{% endif %}</td>
+        <td>{{ event.outcome }}</td>
+        <td>{% if event.run_id %}<a href="/audit-log?run_id={{ event.run_id }}">{{ event.run_id }}</a>{% endif %}</td></tr>
+    {% else %}
+      <tr><td colspan="6">Nothing found.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <nav class="pages" aria-label="Pages">
+    {% if page > 1 %}<a href="{{ link(page - 1) }}">← Newer</a>{% endif %}
+    {% if page < pages %}<a href="{{ link(page + 1) }}">Older →</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,8 +1,9 @@
 """settings.py - every setting of the agent, read from environment variables only (never from code).
 
-    PROCURE_TO_PAY_API_URL   the application, for sign-in and audit steps   default http://localhost:8000
+    PROCURE_TO_PAY_API_URL   the application: people, approvals, audit log  default http://localhost:8000
     PROCURE_TO_PAY_MCP_URL   the Procure-to-Pay MCP server                  default http://localhost:8100/mcp
-    PROCURE_TO_PAY_PUBLIC_URL  the application as a browser reaches it (links)  default http://localhost:8000
+    PROCURE_TO_PAY_MCP_KEY   the MCP server's key: the agents look up and ask through it   no default
+    PROCURE_TO_PAY_PAGE_KEY  the agent page's key: approvals, audit log, agent steps        no default
     AGENT_SESSION_SECRET_KEY   signs the agent page's session cookie     default: a new random one each start
     AGENT_TEXT_PROVIDER      groq (free plan) or lmstudio                   default groq
     AGENT_TEXT_MODEL         the thinking model                             default openai/gpt-oss-120b
@@ -33,8 +34,9 @@ class AgentSettings:
     text_model: str = "openai/gpt-oss-120b"
     vision_model: str = "qwen2.5-vl-7b-instruct"
     groq_api_key: str | None = None
+    mcp_key: str | None = None
+    page_key: str | None = None
     lm_studio_url: str = "http://localhost:1234/v1"
-    application_public_url: str = "http://localhost:8000"
     session_secret_key: str | None = None
     limits: RunLimits = field(default_factory=RunLimits)
 
@@ -60,7 +62,8 @@ class AgentSettings:
             text_model=value("AGENT_TEXT_MODEL") or defaults.text_model,
             vision_model=value("AGENT_VISION_MODEL") or defaults.vision_model,
             groq_api_key=value("GROQ_API_KEY"),
+            mcp_key=value("PROCURE_TO_PAY_MCP_KEY"),
+            page_key=value("PROCURE_TO_PAY_PAGE_KEY"),
             lm_studio_url=lm_studio_url,
-            application_public_url=(value("PROCURE_TO_PAY_PUBLIC_URL") or defaults.application_public_url).rstrip("/"),
             session_secret_key=value("AGENT_SESSION_SECRET_KEY"),
         )

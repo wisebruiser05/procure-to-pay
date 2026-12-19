@@ -1,7 +1,8 @@
 """mcp_connection.py - the agent's only way into the company: the Procure-to-Pay MCP server.
 
-Each call goes out with the person's agent key (so the application applies exactly their role), the
-name of the agent making it, and the run id (so the audit log shows one run as one story). Answers
+Each call goes out with the MCP key, the person chosen in "Acting as" (so the application applies
+exactly their role), the agent channel, the name of the agent making it, and the run id (so the audit
+log shows one run as one story). Answers
 come back as data; the MCP server's two kinds of failure become problems a person can read:
 
     REFUSED: ...   the person's role may not do this         -> ToolRefused
@@ -27,17 +28,22 @@ def default_http_client(headers: dict) -> httpx2.AsyncClient:
 
 
 class CompanySystem:
-    def __init__(self, mcp_url: str, agent_key: str, run_id: str, budget: RunBudget,
+    def __init__(self, mcp_url: str, mcp_key: str, acting_as: str, run_id: str, budget: RunBudget,
                  http_client_factory: Callable[[dict], httpx2.AsyncClient] = default_http_client):
-        self.mcp_url, self.agent_key, self.run_id, self.budget = mcp_url, agent_key, run_id, budget
+        self.mcp_url, self.mcp_key, self.acting_as, self.run_id, self.budget = mcp_url, mcp_key, acting_as, run_id, budget
         self.http_client_factory = http_client_factory
+
+    def headers(self, agent: str | None = None) -> dict:
+        sent = {"Authorization": f"Bearer {self.mcp_key}", "X-Acting-As": self.acting_as, "X-Channel": "agent",
+                "X-Run-Id": self.run_id}
+        return sent | ({"X-Agent-Name": agent} if agent else {})
 
     async def tool_list(self, names) -> list[dict]:
         """The MCP server's own descriptions of the named tools, in the form models expect for tool use.
         Only these are offered, so a model can never even ask for any other tool."""
         try:
             async with Client(streamable_http_client(self.mcp_url, http_client=self.http_client_factory(
-                    {"Authorization": f"Bearer {self.agent_key}", "X-Run-Id": self.run_id}))) as client:
+                    self.headers()))) as client:
                 tools = (await client.list_tools()).tools
         except Exception:
             raise ToolFailed(f"Could not reach the Procure-to-Pay MCP server at {self.mcp_url}. "
@@ -49,7 +55,7 @@ class CompanySystem:
     async def call(self, agent: str, tool: str, arguments: dict):
         """One MCP tool call on behalf of `agent`. Returns the answer as data (usually a dict)."""
         self.budget.check_time()
-        headers = {"Authorization": f"Bearer {self.agent_key}", "X-Agent-Name": agent, "X-Run-Id": self.run_id}
+        headers = self.headers(agent)
         try:
             async with Client(streamable_http_client(self.mcp_url, http_client=self.http_client_factory(headers))) as client:
                 result = await client.call_tool(tool, arguments)

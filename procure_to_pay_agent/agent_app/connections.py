@@ -25,12 +25,17 @@ class Connections:
     lifespan: Callable[[], AbstractAsyncContextManager] | None = None  # something to start with the page
     first_wait_seconds: float = 3.0  # a run that finishes this fast is shown at once; else the page refreshes
 
-    def application(self, settings: AgentSettings) -> httpx.AsyncClient:
-        return httpx.AsyncClient(base_url=settings.application_url, transport=self.application_transport, timeout=15)
+    def application(self, settings: AgentSettings, acting_as: str = "") -> httpx.AsyncClient:
+        """The application, called with the page key for the person chosen in "Acting as"."""
+        headers = {"Authorization": f"Bearer {settings.page_key or ''}", "X-Acting-As": acting_as, "X-Channel": "page"}
+        return httpx.AsyncClient(base_url=settings.application_url, transport=self.application_transport, timeout=15,
+                                 headers=headers)
 
-    def company(self, settings: AgentSettings, agent_key: str, run_id: str, budget: RunBudget) -> CompanySystem:
+    def company(self, settings: AgentSettings, acting_as: str, run_id: str, budget: RunBudget) -> CompanySystem:
+        """The agents' way in: the MCP server, with the MCP key, acting for the chosen person."""
         extra = {"http_client_factory": self.mcp_client_factory} if self.mcp_client_factory else {}
-        return CompanySystem(settings.mcp_url, agent_key, run_id, budget, **extra)
+        return CompanySystem(settings.mcp_url, settings.mcp_key or "", acting_as, run_id, budget, **extra)
 
-    def recorder(self, settings: AgentSettings, agent_key: str, run_id: str) -> ApplicationStepRecorder:
-        return ApplicationStepRecorder(settings.application_url, agent_key, run_id, transport=self.application_transport)
+    def recorder(self, settings: AgentSettings, acting_as: str, run_id: str) -> ApplicationStepRecorder:
+        return ApplicationStepRecorder(settings.application_url, settings.page_key or "", acting_as, run_id,
+                                       transport=self.application_transport)

@@ -11,7 +11,22 @@
 <body>
   <header class="top">
     <div class="brand"><img src="/static/logo.svg" class="logo" alt=""> <span>Procure-to-Pay agent</span></div>
-    {% block account %}{% endblock %}
+    <nav class="views" aria-label="Views">
+      <a href="/" {% if view == "ask" %}aria-current="page"{% endif %}>Ask &amp; upload</a>
+      <a href="/approvals" {% if view == "approvals" %}aria-current="page"{% endif %}>Approvals{% if waiting is not none %} <span class="count">{{ waiting }}</span>{% endif %}</a>
+      <a href="/audit-log" {% if view == "audit" %}aria-current="page"{% endif %}>Audit log</a>
+    </nav>
+    <form method="post" action="/acting-as" class="acting">
+      <label for="acting-as">Acting as</label>
+      <select id="acting-as" name="employee_code">
+        {% if not person %}<option value="" selected disabled>Choose a person…</option>{% endif %}
+        {% for someone in people %}
+        <option value="{{ someone.employee_code }}" {% if person and person.employee_code == someone.employee_code %}selected{% endif %}>{{ someone.full_name }} · {{ someone.role }}</option>
+        {% endfor %}
+      </select>
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit">Switch</button>
+    </form>
   </header>
   <main>
     {% if message %}<p class="message error" role="alert">{{ message }}</p>{% endif %}

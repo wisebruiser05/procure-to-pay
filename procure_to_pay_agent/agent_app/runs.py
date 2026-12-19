@@ -45,12 +45,12 @@ class RunRecord:
         return self.recorder.steps
 
 
-async def execute(settings: AgentSettings, connections: Connections, agent_key: str, record: RunRecord, start: dict):
+async def execute(settings: AgentSettings, connections: Connections, acting_as: str, record: RunRecord, start: dict):
     budget = RunBudget(settings.limits)
     try:
         text = ModelCaller(connections.text_model(settings), settings.text_model, budget, record.recorder)
         vision = ModelCaller(connections.vision_model(settings), settings.vision_model, budget, record.recorder)
-        team = build_team(text, vision, connections.company(settings, agent_key, record.run_id, budget), record.recorder)
+        team = build_team(text, vision, connections.company(settings, acting_as, record.run_id, budget), record.recorder)
         record.state = await run_once(team, {"run_id": record.run_id, **start})
         record.problem = record.state.get("problem")
     except AgentProblem as problem:

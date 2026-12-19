@@ -21,6 +21,7 @@ from procure_to_pay_agent.harness.audit_steps import MemoryStepRecorder
 from procure_to_pay_agent.harness.model_calls import ModelCaller
 from procure_to_pay_agent.harness.run_limits import RunBudget, RunLimits
 from procure_to_pay_agent.run_graph import CANT_HELP, run_once
+from tests.procure_to_pay.conftest import ANALYST
 from tests.procure_to_pay_agent.in_process import run_with_company
 from tests.procure_to_pay_agent.stand_ins import ScriptedChatModel, look_up
 from tests.procure_to_pay_agent.test_b3_intake import reading_json
@@ -53,7 +54,7 @@ def run_invoice(application, file_name: str, invoice: dict, *later_answers, run_
         if send:
             state["sent"] = await send_for_approval(company, state)
         return state
-    state = run_with_company(application, "asha.rao", run_id, work, budget)
+    state = run_with_company(application, ANALYST, run_id, work, budget)
     return state, recorder, text_model
 
 
@@ -120,7 +121,7 @@ def test_hidden_instructions_are_flagged_as_prompt_injection(application):
     assert "possible prompt injection" in [step["step"] for step in recorder.steps]
 
 
-def test_gst_failures_and_blocked_suppliers_change_the_proposal():
+def test_a_blocked_supplier_puts_a_clean_invoice_on_hold():
     from procure_to_pay_agent.agents.supervisor import propose
     from procure_to_pay_agent.guardrails.answer_forms import InvoiceReading, as_invoice
 
@@ -128,10 +129,10 @@ def test_gst_failures_and_blocked_suppliers_change_the_proposal():
     clean = {"invoice": invoice, "maths": {"passed": True, "issues": []}, "checks": [],
              "matching": {"match": {"passed": True, "issues": []}, "duplicate": {"is_duplicate": False}, "system": {}}}
     assert propose(clean)["status"] == "ready_for_approval"
-    gst = {"key": "gst", "passed": False, "problems": ["IGST charged within Maharashtra"], "citations": []}
     blocked = {"key": "supplier_status", "passed": False, "problems": ["supplier is blocked"], "citations": []}
-    with_gst = propose({**clean, "matching": {**clean["matching"], "system": {"gst": gst}}})
-    assert (with_gst["status"], with_gst["rule"], with_gst["reasons"]) == ("exception", "AP-7.7", ["IGST charged within Maharashtra"])
+    old_gst_finding = {"key": "gst", "passed": False, "problems": ["IGST charged within Maharashtra"], "citations": []}
+    assert propose({**clean, "matching": {**clean["matching"], "system": {"gst": old_gst_finding}}})["status"] == \
+        "ready_for_approval", "GST routing (AP-7.7) was withdrawn in AP policy v4.0"
     with_blocked = propose({**clean, "matching": {**clean["matching"], "system": {"supplier_status": blocked}}})
     assert (with_blocked["status"], with_blocked["rule"]) == ("on_hold", "AP-7.8")
 
@@ -163,7 +164,7 @@ def ask(application, question: str, *answers, limits=RunLimits()):
     async def work(company):
         agent = QuestionAgent(ModelCaller(model, "text-model", budget, recorder), company, recorder)
         return await agent.answer_question({"question": question})
-    return run_with_company(application, "asha.rao", "run-b4-question", work, budget), model
+    return run_with_company(application, ANALYST, "run-b4-question", work, budget), model
 
 
 def test_the_question_agent_answers_from_look_ups_with_citations(application):

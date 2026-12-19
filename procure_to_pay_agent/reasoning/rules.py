@@ -29,9 +29,7 @@ RULES = {
     "AP-7.2": "Price, quantity or not-on-PO failure, or no GRN: ON HOLD",
     "AP-7.3": "Arithmetic failure: EXCEPTION, returned to supplier",
     "AP-7.4": "Data cannot be read with confidence: EXCEPTION for manual keying",
-    "AP-7.5": "Only READY FOR APPROVAL invoices may be approved, by a Manager",
-    "AP-7.6": "Above INR 5,00,000: two different Managers must approve",
-    "AP-7.7": "GST check failure: EXCEPTION, returned to supplier",
+    "AP-7.5": "Only READY FOR APPROVAL invoices may be approved, by the Manager on the agent page",
     "AP-7.8": "Blocked supplier: never READY FOR APPROVAL",
 }
 

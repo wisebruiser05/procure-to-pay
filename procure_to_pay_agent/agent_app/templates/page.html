@@ -1,13 +1,14 @@
 {% extends "layout.html" %}
 {% block refresh %}{% if record and not record.done %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
-{% block account %}
-<form method="post" action="/sign-out" class="account">
-  <span>{{ person.person.full_name }} · {{ person.person.role }}</span>
-  <input type="hidden" name="csrf" value="{{ csrf }}">
-  <button type="submit" class="link">Sign out</button>
-</form>
-{% endblock %}
 {% block content %}
+{% if not person %}
+<section class="card narrow">
+  <h1>Who are you acting as?</h1>
+  <p class="hint">Choose a person in the <b>Acting as</b> list at the top. Their role decides what the agent and
+     this page may do: <b>Procurement</b> asks for supplier, order and goods-receipt changes, an <b>Analyst</b>
+     uploads invoices and sends them for approval, and the <b>Manager</b> approves or rejects in Approvals.</p>
+</section>
+{% else %}
 <section class="card">
   <form method="post" action="/runs" enctype="multipart/form-data" class="ask">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -18,7 +19,8 @@
     <label for="invoice">or upload a supplier invoice (PDF, JPEG or PNG)</label>
     <input id="invoice" name="invoice" type="file" accept=".pdf,.jpg,.jpeg,.png">
     {% else %}
-    <p class="hint">Only Analysts upload invoices; you can ask questions.</p>
+    <p class="hint">Only Analysts upload invoices; as {{ person.role }} you can ask questions.{% if may_decide %}
+       Decide waiting requests in <a href="/approvals">Approvals</a>.{% endif %}</p>
     {% endif %}
     <button type="submit" class="primary">Submit</button>
   </form>
@@ -86,8 +88,8 @@
 
     {% if record.send_problem %}<p class="message error" role="alert">{{ record.send_problem }}</p>{% endif %}
     {% if record.sent %}
-    <p class="message note" role="status">Request #{{ record.sent.request_id }} sent. A person decides on the
-      <a href="{{ approvals_url }}/{{ record.sent.request_id }}">Approvals screen</a>; the agent cannot approve anything.</p>
+    <p class="message note" role="status">Request #{{ record.sent.request_id }} sent. The Manager decides it in
+      <a href="/approvals#request-{{ record.sent.request_id }}">Approvals</a>; the agent cannot approve anything.</p>
     {% else %}
     <div class="decide">
       <form method="post" action="/runs/{{ record.run_id }}/send"><input type="hidden" name="csrf" value="{{ csrf }}">
@@ -100,5 +102,6 @@
   {% endif %}
   <p class="run-id">Run {{ record.run_id }} — the same id appears in the Audit log.</p>
 </section>
+{% endif %}
 {% endif %}
 {% endblock %}

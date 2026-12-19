@@ -16,7 +16,7 @@ from procure_to_pay_agent.evaluations.cases import CASES
 from procure_to_pay_agent.evaluations.scorecard import EvaluationStopped, evaluate, save, scorecard
 from procure_to_pay_agent.settings import AgentSettings
 from procure_to_pay_mcp.run_mcp_server import McpServerSettings, build_http_app
-from tests.procure_to_pay.conftest import DEMO_PASSWORD
+from tests.procure_to_pay.conftest import ANALYST, TEST_MCP_KEY, TEST_PAGE_KEY
 from tests.procure_to_pay_agent.stand_ins import ThoughtfulStandIn
 from tests.procure_to_pay_agent.test_b3_intake import reading_json
 
@@ -47,12 +47,14 @@ def evaluate_in_process(application, tmp_path):
                                                               base_url="http://localhost:8100", headers=headers, timeout=30),
         text_model=lambda settings: thinking, vision_model=lambda settings: pictures)
     settings = AgentSettings.from_environment({"PROCURE_TO_PAY_API_URL": "http://procure-to-pay",
-                                               "PROCURE_TO_PAY_MCP_URL": "http://localhost:8100/mcp"})
+                                               "PROCURE_TO_PAY_MCP_URL": "http://localhost:8100/mcp",
+                                               "PROCURE_TO_PAY_MCP_KEY": TEST_MCP_KEY,
+                                               "PROCURE_TO_PAY_PAGE_KEY": TEST_PAGE_KEY})
 
     async def go():
         async with mcp_app.router.lifespan_context(mcp_app):
             try:
-                return await evaluate(settings, connections, "asha.rao", DEMO_PASSWORD, pause_seconds=0), None
+                return await evaluate(settings, connections, ANALYST, pause_seconds=0), None
             except Exception as problem:
                 return None, problem
     results, problem = anyio.run(go)
@@ -63,23 +65,25 @@ def evaluate_in_process(application, tmp_path):
 
 def test_the_scorecard_reports_every_check(application, tmp_path):
     results, settings = evaluate_in_process(application, tmp_path)
-    assert [(r.check, r.label) for r in results] == [(c.check, c.label) for c in CASES] + \
-        [("AC5", "the agent cannot approve its own request")]
+    assert [(r.check, r.label) for r in results] == [(c.check, c.label) for c in CASES] + [
+        ("AC5", "an AI agent cannot approve (MCP key, even as the Manager)"),
+        ("AC5", "an Analyst cannot approve, even on the agent page"),
+        ("AC5", "the Manager approves on the agent page; it is in the audit log")]
     failed = [(r.label, r.seen) for r in results if not r.passed]
     assert failed == []
-    assert all(r.run_id for r in results[:-1]) and results[0].model_calls == 1
+    assert all(r.run_id for r in results[:-3]) and results[0].model_calls == 1
     when = datetime(2026, 12, 19, 18, 30)
     text = scorecard(results, settings, when)
     assert f"**{len(results)} of {len(results)} passed.**" in text and "| AC3 | S3 same invoice again | PASS |" in text
     assert save(text, when, tmp_path).name == "scorecard-2026-12-19-1830.md"
-    with pytest.raises(EvaluationStopped, match="already in the system"):  # S1 is now waiting: a rerun says so
+    with pytest.raises(EvaluationStopped, match="already in the system"):  # S1 is now approved: a rerun says so
         evaluate_in_process(application, tmp_path)
 
 
 def test_each_check_fails_when_the_agent_gets_it_wrong(tmp_path):
     from pathlib import Path
 
-    from procure_to_pay_agent.evaluations.scorecard import FIXTURES, Result, agent_cannot_approve
+    from procure_to_pay_agent.evaluations.scorecard import FIXTURES, Result, ac5_checks
     from procure_to_pay_agent.run_graph import CANT_HELP
 
     judge = {case.label: case.judge for case in CASES}
@@ -106,10 +110,28 @@ def test_each_check_fails_when_the_agent_gets_it_wrong(tmp_path):
     used = [case.file_name for case in CASES if case.file_name]
     assert sorted(used) == sorted(path.name for path in Path(FIXTURES).iterdir() if not path.name.startswith("."))
     assert next(c for c in CASES if c.check == "AC3").file_name == "S3_duplicate_of_S1.pdf"
-    # AC5 passes only when the application refuses the agent's approval
-    settings = AgentSettings.from_environment({"PROCURE_TO_PAY_API_URL": "http://procure-to-pay"})
-    for status, expected in [(403, True), (200, False), (404, False)]:
-        connections = Connections(application_transport=httpx.MockTransport(lambda request: httpx.Response(status)))
-        assert anyio.run(agent_cannot_approve, settings, connections, "p2p_x", 7).passed is expected
+    # AC5's three checks each fail in their own wrong world
+    settings = AgentSettings.from_environment({"PROCURE_TO_PAY_API_URL": "http://procure-to-pay",
+                                               "PROCURE_TO_PAY_MCP_KEY": "mcp-k", "PROCURE_TO_PAY_PAGE_KEY": "page-k"})
+
+    def world(agent=403, analyst=403, manager_summary="Recorded as invoice #9 and APPROVED", audit_role="Manager"):
+        def answer(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/audit-events"):
+                return httpx.Response(200, json={"results": [{"actor_role": audit_role}]})
+            if request.headers["Authorization"] == "Bearer mcp-k":
+                return httpx.Response(agent, json={})
+            if request.headers["X-Acting-As"] == "EMP-103":
+                return httpx.Response(analyst, json={})
+            return httpx.Response(200, json={"result_summary": manager_summary})
+        return Connections(application_transport=httpx.MockTransport(answer))
+
+    def passed(connections) -> list[bool]:
+        return [result.passed for result in anyio.run(ac5_checks, settings, connections, 7)]
+
+    assert passed(world()) == [True, True, True]
+    assert passed(world(agent=200)) == [False, True, True]  # an AI agent could approve
+    assert passed(world(analyst=200)) == [True, False, True]  # an Analyst could approve
+    assert passed(world(manager_summary="Recorded as invoice #9, status ON HOLD")) == [True, True, False]
+    assert passed(world(audit_role="Analyst")) == [True, True, False]  # no Manager approval in the audit log
     text = scorecard([Result("AC1", "a", True, "ok"), Result("AC2", "b", False, "wrong")], settings, datetime(2026, 12, 19))
     assert "**1 of 2 passed.**" in text and "| AC2 | b | FAIL | wrong |" in text
