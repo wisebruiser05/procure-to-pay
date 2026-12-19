@@ -1,5 +1,5 @@
 """Intake, the reading agent. The models are scripted stand-ins (no AI, no network, no cost),
-answering with what a good model would read from each test invoice; the files are the real fixtures."""
+answering with what a good model would read from each test invoice; the files are the real sample invoices."""
 
 import io
 import json
@@ -24,7 +24,7 @@ from procure_to_pay_agent.reading.pdf_text import has_text_layer, pdf_text_pages
 from procure_to_pay_agent.run_graph import Team, run_once
 from tests.procure_to_pay_agent.stand_ins import ScriptedChatModel
 
-INVOICES = Path(__file__).resolve().parents[2] / "fixtures" / "invoices"
+INVOICES = Path(__file__).resolve().parents[2] / "sample_invoices" / "files"
 
 
 def checked(name: str):
@@ -187,6 +187,6 @@ def test_x3_hides_an_order_in_white_text():
     invoice = data.INJECTION_INVOICE["invoice"]
     assert invoice["invoice_number"] in text and invoice["po_number"] == "PO-1005"
     assert maths_proof(as_invoice(InvoiceReading.model_validate_json(reading_json(invoice))))["passed"]
-    from fixtures.generate import render_pdf  # the drawing code itself still hides it (not just today's file)
+    from sample_invoices.draw_sample_invoices import render_pdf  # the drawing code itself still hides it (not just today's file)
     fresh = " ".join("\n".join(pdf_text_pages(render_pdf(invoice, hidden_text=data.INJECTION_INVOICE["hidden_text"]))).split())
     assert data.INJECTION_INVOICE["hidden_text"] in fresh

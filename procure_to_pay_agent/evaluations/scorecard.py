@@ -23,7 +23,7 @@ from procure_to_pay_agent.settings import AgentSettings
 
 ANALYST, SECOND_ANALYST, MANAGER = "EMP-102", "EMP-103", "EMP-104"
 
-FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "invoices"
+SAMPLE_INVOICES = Path(__file__).resolve().parents[2] / "sample_invoices" / "files"
 RESULTS = Path(__file__).resolve().parent / "results"
 
 
@@ -43,12 +43,12 @@ class EvaluationStopped(Exception):
     pass
 
 
-async def run_case(settings, connections, acting_as: str, case: Case, fixtures: Path) -> tuple[Result, dict]:
+async def run_case(settings, connections, acting_as: str, case: Case, invoices_folder: Path) -> tuple[Result, dict]:
     run_id = new_run_id()
     record = RunRecord(run_id, "question" if case.question else "invoice", case.question or case.file_name,
                        connections.recorder(settings, acting_as, run_id))
     start = {"question": case.question} if case.question else \
-        {"file_name": case.file_name, "file_content": (fixtures / case.file_name).read_bytes()}
+        {"file_name": case.file_name, "file_content": (invoices_folder / case.file_name).read_bytes()}
     began = time.monotonic()
     await execute(settings, connections, acting_as, record, start)
     state = {**record.state, "problem": record.problem} if record.problem else record.state
@@ -90,7 +90,7 @@ async def ac5_checks(settings, connections, request_id: int, analyst: str = SECO
 
 
 async def evaluate(settings: AgentSettings, connections: Connections, acting_as: str = ANALYST,
-                   pause_seconds: float = 8.0, fixtures: Path = FIXTURES, cases=CASES) -> list[Result]:
+                   pause_seconds: float = 8.0, invoices_folder: Path = SAMPLE_INVOICES, cases=CASES) -> list[Result]:
     if not settings.mcp_key or not settings.page_key:
         raise EvaluationStopped("Set PROCURE_TO_PAY_MCP_KEY and PROCURE_TO_PAY_PAGE_KEY in .env first.")
     company = connections.company(settings, acting_as, new_run_id(), RunBudget(settings.limits))
@@ -107,7 +107,7 @@ async def evaluate(settings: AgentSettings, connections: Connections, acting_as:
     for number, case in enumerate(cases):
         if number:
             await asyncio.sleep(pause_seconds)  # Groq's free plan allows only so many requests a minute
-        result, state = await run_case(settings, connections, acting_as, case, fixtures)
+        result, state = await run_case(settings, connections, acting_as, case, invoices_folder)
         results.append(result)
         sent = sent or state.get("sent")
     if sent:

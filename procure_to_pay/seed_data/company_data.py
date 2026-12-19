@@ -6,7 +6,7 @@ It is written to look and behave like a real company's records from April to Dec
 Who reads this file:
   - procure_to_pay/seed_data/load_seed_data.py          puts it into the Procure-to-Pay database
   - procure_to_pay/seed_data/write_company_documents.py  prints the policy and contract PDFs from the same prices
-  - fixtures/generate.py                       draws the test invoice PDFs and photos (S1 to S7)
+  - sample_invoices/draw_sample_invoices.py    draws the sample invoice PDFs and photos (S1 to S7)
   - tests                                      know the right answer for every scenario
 
 The test scenarios S1 to S7 keep exactly the numbers they always had (POs, quantities, prices, dates).

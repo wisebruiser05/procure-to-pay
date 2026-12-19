@@ -5,4 +5,4 @@ var
 **/__pycache__
 **/*.pyc
 .pytest_cache
-fixtures/invoices
+sample_invoices/files

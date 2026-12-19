@@ -212,7 +212,7 @@ from pypdf import PdfWriter  # noqa: E402
 from procure_to_pay_agent.file_check import check_upload  # noqa: E402
 from procure_to_pay_agent.problems import FileRefused  # noqa: E402
 
-INVOICES = Path(__file__).resolve().parents[2] / "fixtures" / "invoices"
+INVOICES = Path(__file__).resolve().parents[2] / "sample_invoices" / "files"
 
 
 def blank_pdf(pages: int) -> bytes:

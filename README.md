@@ -101,7 +101,7 @@ Ordering (Procurement) and booking invoices (Analyst) are kept apart. Asking and
 
 ### An example flow for each role
 
-- **Analyst (Asha Rao).** Log in → **Upload an invoice** → choose `fixtures/invoices/S1_clean_match.pdf` → the agent reads it and proposes **Ready for approval** (`§AP-7.1`), with all 5 checks ticked → **Send for approval** → you land on the invoice's case page, *Awaiting approval*. When a held invoice can go ahead (the goods arrived, or a credit note came), she asks to change its status from ON HOLD to READY FOR APPROVAL.
+- **Analyst (Asha Rao).** Log in → **Upload an invoice** → choose `sample_invoices/files/S1_clean_match.pdf` → the agent reads it and proposes **Ready for approval** (`§AP-7.1`), with all 5 checks ticked → **Send for approval** → you land on the invoice's case page, *Awaiting approval*. When a held invoice can go ahead (the goods arrived, or a credit note came), she asks to change its status from ON HOLD to READY FOR APPROVAL.
 - **Manager (Ravi Shah).** Log in → the dashboard shows **Waiting for me** → open **Approvals** or a case → read the checks, the reason and the history → **Approve for payment**. The invoice becomes **APPROVED**, and the history gains *"Approved for payment by Manager R••• S••• (EMP-104)"*. Or **Reject with a reason**: nothing changes, and the case goes back to the Analyst with his note.
 - **Procurement (Neha Kulkarni).** Log in → the dashboard shows open orders, orders still waiting for delivery and blocked suppliers → **Suppliers & orders** to look at a supplier or a PO. When goods arrive she asks for a goods receipt through the MCP server (for example from Claude Code); once the Manager approves it, the Analyst can release the invoice that was waiting for those goods. Case **SCB-10479** shows that whole story.
 
@@ -437,7 +437,7 @@ docker compose run --rm procure-to-pay pytest tests/procure_to_pay -q
 To run all of them on this computer instead (needs Python 3.12 and the database container on port 5433; the tests use the database login from your `.env`, like Docker does):
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -e ".[procure_to_pay,procure_to_pay_mcp,procure_to_pay_agent,fixtures,dev]"
+python -m venv .venv && .venv/bin/pip install -e ".[procure_to_pay,procure_to_pay_mcp,procure_to_pay_agent,sample_invoices,dev]"
 .venv/bin/pytest -q
 ```
 
@@ -448,7 +448,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[procure_to_pay,procure_to_pa
 | `procure_to_pay/` | The system: `services/` (business rules), `rest_api/`, `audit/`, `documents/` (PDF search), `database/` (tables, three migrations), `seed_data/` (demo company) |
 | `procure_to_pay_mcp/` | The MCP server |
 | `procure_to_pay_agent/` | The agent and its page. `agents/`: Intake, Matching, Exceptions, the supervisor and the question agent. `harness/`: limits, model calls, MCP, audit steps. `guardrails/`. `reading/`: PDF text, pictures. `reasoning/`: matching rules. `prompts/`. `agent_app/`: the page. `speech.py`: spoken questions (Whisper). `evaluations/`: the scorecard. |
-| `fixtures/` | Test invoices for the agent (S1–S7, X1–X3) and `generate.py`, which draws them from the demo company data |
+| `sample_invoices/` | The sample supplier invoices for tests, the scorecard and the demo: `files/` holds S1–S7 (scenarios) and X1–X3 (wrong files and an attack); `draw_sample_invoices.py` draws them from the demo company data |
 | `data/company_documents/` | The AP policy and the supplier contracts (PDF) |
 | `docker/`, `docker-compose.yml` | The containers |
 | `docs/` | How to use the MCP server and the agent, and the demo guide |

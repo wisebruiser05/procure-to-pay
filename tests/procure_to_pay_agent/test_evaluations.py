@@ -83,7 +83,7 @@ def test_the_scorecard_reports_every_check(application, tmp_path):
 def test_each_check_fails_when_the_agent_gets_it_wrong(tmp_path):
     from pathlib import Path
 
-    from procure_to_pay_agent.evaluations.scorecard import FIXTURES, Result, ac5_checks
+    from procure_to_pay_agent.evaluations.scorecard import SAMPLE_INVOICES, Result, ac5_checks
     from procure_to_pay_agent.run_graph import CANT_HELP
 
     judge = {case.label: case.judge for case in CASES}
@@ -112,7 +112,7 @@ def test_each_check_fails_when_the_agent_gets_it_wrong(tmp_path):
     assert not policy({"answer": "No more than 2 % either way."})[0]  # no citation
     # every invoice fixture is used once, each by its own case (S3 is not S1 again)
     used = [case.file_name for case in CASES if case.file_name]
-    assert sorted(used) == sorted(path.name for path in Path(FIXTURES).iterdir() if not path.name.startswith("."))
+    assert sorted(used) == sorted(path.name for path in Path(SAMPLE_INVOICES).iterdir() if not path.name.startswith("."))
     assert next(c for c in CASES if c.check == "AC3").file_name == "S3_duplicate_of_S1.pdf"
     # AC5's three checks each fail in their own wrong world
     settings = AgentSettings.from_environment({"PROCURE_TO_PAY_API_URL": "http://procure-to-pay",

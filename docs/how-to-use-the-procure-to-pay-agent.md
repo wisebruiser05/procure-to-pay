@@ -58,7 +58,7 @@ Type your **username** and the **demo password** (the value of `PROCURE_TO_PAY_D
 
 Everyone else sees the same pages without buttons. A forged approve from another role is refused.
 
-### Try it with the test invoices in `fixtures/invoices/`
+### Try it with the sample invoices in `sample_invoices/files/`
 
 | File | What the agent should propose |
 |---|---|

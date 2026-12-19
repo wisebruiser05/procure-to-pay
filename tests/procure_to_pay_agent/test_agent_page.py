@@ -27,7 +27,7 @@ from tests.procure_to_pay.conftest import TEST_DEMO_PASSWORD, TEST_MCP_KEY, TEST
 from tests.procure_to_pay_agent.stand_ins import ScriptedChatModel, look_up
 from tests.procure_to_pay_agent.test_intake_agent import reading_json
 
-INVOICES = Path(__file__).resolve().parents[2] / "fixtures" / "invoices"
+INVOICES = Path(__file__).resolve().parents[2] / "sample_invoices" / "files"
 SCENARIO = {name: scenario["invoice"] for name, scenario in data.SCENARIOS.items()}
 EXPLANATION = json.dumps({"summary": "20 boxes of nuts have not arrived yet.", "next_steps": ["Wait for the rest."],
                           "citations": ["ap-policy.pdf §AP-4.2"]})

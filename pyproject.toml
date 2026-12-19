@@ -51,8 +51,8 @@ procure_to_pay_agent = [
     "pypdfium2",
     "pillow",
 ]
-# Drawing the test invoices in fixtures/.
-fixtures = ["reportlab", "pypdfium2", "pillow", "numpy"]
+# Drawing the sample invoices in sample_invoices/.
+sample_invoices = ["reportlab", "pypdfium2", "pillow", "numpy"]
 dev = ["pytest>=8", "httpx>=0.27"]
 
 [tool.setuptools.packages.find]

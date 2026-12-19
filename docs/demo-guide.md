@@ -12,7 +12,7 @@ A walk-through of the Procure-to-Pay agent for a live demo. It shows every role,
 
    Wait until http://localhost:8200 shows the login page (about a minute).
 2. Have the **demo password** ready: it is the value of `PROCURE_TO_PAY_DEMO_PASSWORD` in your `.env`.
-3. Have the test invoices ready: they are in `fixtures/invoices/`.
+3. Have the test invoices ready: they are in `sample_invoices/files/`.
 4. The agent needs `GROQ_API_KEY` in `.env` (free plan). Steps 6 to 9 call the model; the other steps need no model at all.
 
 Usernames: `ravi.shah` (Manager), `asha.rao` (Analyst), `neha.kulkarni` (Procurement).

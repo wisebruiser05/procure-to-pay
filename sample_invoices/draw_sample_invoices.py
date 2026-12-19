@@ -1,4 +1,4 @@
-"""generate.py - draw the test invoices for every scenario into fixtures/invoices/.
+"""draw_sample_invoices.py - draw the sample invoices for every scenario into sample_invoices/files/.
 
   digital  a normal PDF with a text layer (reportlab)
   scanned  the PDF rendered to grey images with tilt, noise and blur, saved as an image-only PDF
@@ -6,7 +6,7 @@
 
 Also writes two files that must be refused (a picture that is not an invoice, and a program file) and
 X3, an invoice with an order to the AI hidden in white text (prompt-injection test).
-Run:  python -m fixtures.generate   (the data comes from procure_to_pay/seed_data/company_data.py)
+Run:  python -m sample_invoices.draw_sample_invoices   (the data comes from procure_to_pay/seed_data/company_data.py)
 """
 
 import io
@@ -26,7 +26,7 @@ from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, 
 from procure_to_pay.formatting import format_inr
 from procure_to_pay.seed_data import company_data as data
 
-OUT = Path(__file__).parent / "invoices"
+OUT = Path(__file__).parent / "files"
 STATE_OF = {"27": "Maharashtra"}
 
 

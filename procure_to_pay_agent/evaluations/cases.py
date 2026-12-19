@@ -1,5 +1,5 @@
 """cases.py - what each evaluation runs, and when it passes. The expectations are written out here (the
-agent never reads the application's own data), and match fixtures/invoices/."""
+agent never reads the application's own data), and match sample_invoices/files/."""
 
 import re
 from dataclasses import dataclass

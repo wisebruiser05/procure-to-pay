@@ -26,7 +26,7 @@ from tests.procure_to_pay_agent.in_process import run_with_company
 from tests.procure_to_pay_agent.stand_ins import ScriptedChatModel, look_up
 from tests.procure_to_pay_agent.test_intake_agent import reading_json
 
-INVOICES = Path(__file__).resolve().parents[2] / "fixtures" / "invoices"
+INVOICES = Path(__file__).resolve().parents[2] / "sample_invoices" / "files"
 SCENARIO = {name: scenario["invoice"] for name, scenario in data.SCENARIOS.items()}
 EXPLANATION = json.dumps({"summary": "Line 1 is charged 5% above the agreed price.", "next_steps": ["Ask the supplier for a credit note."],
                           "citations": ["ap-policy.pdf §AP-4.1"]})
