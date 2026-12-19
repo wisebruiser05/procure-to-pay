@@ -70,7 +70,7 @@
       <div class="check {{ 'passed' if check.passed else 'failed' }}"><span class="mark">{{ "✓" if check.passed else "✗" }}</span>
         <div>{{ check.name }}
           {% for problem in check.problems %}<span class="problem">{{ problem }}</span>{% else %}<small>passed</small>{% endfor %}</div>
-        <div class="cites">{% for citation in check.citations %}<span class="cite">{{ citation }}</span>{% endfor %}</div></div>
+        <div class="cites">{% for citation in check.citations %}<span class="cite">{{ citation | cite_label }}</span>{% endfor %}</div></div>
       {% else %}<p class="hint">No checks were recorded for this invoice.</p>{% endfor %}
     </div>
 
@@ -94,7 +94,7 @@
       <h2>What was asked</h2>
       <p>{{ case.request.summary }}</p>
       {% if case.request.reason %}<p class="hint">{{ case.request.reason }}</p>{% endif %}
-      {% for citation in case.request.policy_citations or [] %}<span class="cite">{{ citation }}</span>{% endfor %}
+      {% for citation in case.request.policy_citations or [] %}<span class="cite">{{ citation | cite_label }}</span>{% endfor %}
       {% if case.request.result_summary %}<p class="note-line">Result: {{ case.request.result_summary }}</p>{% endif %}
     </div>
     {% endif %}

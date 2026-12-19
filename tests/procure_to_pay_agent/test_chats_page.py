@@ -39,7 +39,7 @@ def test_a_question_starts_a_saved_chat_that_is_still_there_after_logging_out(ap
         shown = ask(client, "Which suppliers are blocked?")
         chat_id = chat_id_of(shown)
         assert "Which suppliers are blocked?" in shown.text and "SUP-014 Ganga" in shown.text
-        assert '<span class="cite">ap-policy.pdf §AP-7.8</span>' in shown.text  # readable labels, not raw text
+        assert '<span class="cite">ap-policy.pdf <span class="sect">§</span>AP-7.8</span>' in shown.text  # a label
         client.post("/logout", data={"csrf": csrf(shown.text)})
         log_in(client, ASHA)
         listed = client.get("/ask").text

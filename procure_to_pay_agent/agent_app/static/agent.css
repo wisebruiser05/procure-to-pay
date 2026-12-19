@@ -3,7 +3,10 @@
         --amber-bg: #fff6e0; --amber: #8a5a00; --green-bg: #e6f6f1; --green: #0b6b5c; --red-bg: #fdeeee; --red: #b42318;
         --blue-bg: #eaf1fd; --blue: #1d4ed8; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 14px/1.5 -apple-system, "Segoe UI", Inter, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+/* The section sign (§) in a serif face, wherever it appears: in the small system font it looks like an S,
+   so "§AP-5.1" read as "SAP-5.1". unicode-range limits this face to that one character. */
+@font-face { font-family: "Section Sign"; src: local("Georgia"), local("Times New Roman"), local("DejaVu Serif"), local("Liberation Serif"); unicode-range: U+00A7; }
+body { margin: 0; font: 14px/1.5 "Section Sign", -apple-system, "Segoe UI", Inter, system-ui, sans-serif; color: var(--ink); background: var(--bg); }
 a { color: var(--teal); text-decoration: none; } a:hover { text-decoration: underline; }
 .app { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
 
@@ -86,7 +89,8 @@ tr.case-row:hover td { background: #fafbfd; }
 .check.passed .mark { color: var(--green); } .check.failed .mark { color: var(--red); }
 .check small { color: var(--muted); display: block; }
 .check .problem { color: var(--red); display: block; font-size: 13px; }
-.cite { font-size: 12px; color: var(--teal); background: var(--green-bg); border-radius: 6px; padding: 1px 7px; white-space: nowrap; display: inline-block; margin: 2px 2px 0 0; }
+.cite { font-size: 13px; color: var(--teal); background: var(--green-bg); border-radius: 6px; padding: 1px 7px; white-space: nowrap; display: inline-block; margin: 2px 2px 0 0; }
+.cite .sect { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 1.08em; margin-right: 1px; }
 .cites { margin-left: auto; text-align: right; max-width: 45%; }
 
 /* buttons and forms */

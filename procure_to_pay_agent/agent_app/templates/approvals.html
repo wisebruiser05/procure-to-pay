@@ -16,7 +16,7 @@
     </div>
     <p class="muted small">Asked by {{ item.requested_by }}{% if item.requested_via == "mcp" %} through {{ item.agent_name | client_name }}{% elif item.agent_name %} with the agent{% endif %} · {{ item.requested_at | when }}</p>
     {% if item.reason %}<p>{{ item.reason }}</p>{% endif %}
-    {% for citation in item.policy_citations or [] %}<span class="cite">{{ citation }}</span>{% endfor %}
+    {% for citation in item.policy_citations or [] %}<span class="cite">{{ citation | cite_label }}</span>{% endfor %}
     {% if may_decide %}
     <div class="row-buttons" style="margin-top: 10px">
       <form method="post" action="/approvals/{{ item.request_id }}/approve">

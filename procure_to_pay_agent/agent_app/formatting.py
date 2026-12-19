@@ -106,11 +106,20 @@ BOLD = re.compile(r"\*\*(.+?)\*\*")
 LIST_ITEM = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+")
 
 
+SECTION_SIGN = '<span class="sect">§</span>'
+
+
+def cite_label(citation) -> Markup:
+    """A policy or contract citation for a label, e.g. "ap-policy.pdf §AP-5.1". The section sign gets its own
+    span, drawn in a serif face: in the page's small sans-serif text it looks like an S ("SAP-5.1")."""
+    return Markup(str(escape(str(citation or ""))).replace("§", SECTION_SIGN))
+
+
 def _rule_label(match: re.Match) -> str:
     text = re.sub(r"\s+", " ", match.group(0)).replace("§ ", "§")
     if "§" not in text:  # a bare AP-5.1 gets its section sign, the way the policy writes it
         text = text.replace("AP-", "§AP-", 1)
-    return f'<span class="cite">{text}</span>'
+    return f'<span class="cite">{text.replace("§", SECTION_SIGN)}</span>'
 
 
 def _inline(line: str) -> str:
@@ -142,5 +151,6 @@ def install(environment) -> None:
     """Make these available in every template."""
     environment.filters.update(rupees=rupees, short_rupees=short_rupees, day=day, when=when,
                                status_label=status_label, status_tone=status_tone, initials=initials,
-                               client_name=client_name, readable_answer=readable_answer)
+                               client_name=client_name, readable_answer=readable_answer,
+                               cite_label=cite_label)
     environment.globals.update(request_kinds=REQUEST_KINDS)

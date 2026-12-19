@@ -34,7 +34,7 @@
     <span class="chip {{ proposal.status | status_tone }}">Proposal: {{ proposal.status | status_label }}</span>
   </div>
   <ul>{% for reason in proposal.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
-  <p><span class="cite">Rule: {{ proposal.citation }}</span></p>
+  <p><span class="cite">Rule: {{ proposal.citation | cite_label }}</span></p>
 
   <div class="cols">
     <div>
@@ -57,7 +57,7 @@
         <p><b>Why:</b> {{ proposal.explanation.summary }}</p>
         {% if proposal.explanation.next_steps %}<p><b>Next steps:</b></p>
         <ul>{% for step in proposal.explanation.next_steps %}<li>{{ step }}</li>{% endfor %}</ul>{% endif %}
-        {% for citation in proposal.explanation.citations or [] %}<span class="cite">{{ citation }}</span>{% endfor %}
+        {% for citation in proposal.explanation.citations or [] %}<span class="cite">{{ citation | cite_label }}</span>{% endfor %}
       </div>
       {% endif %}
     </div>
@@ -66,7 +66,7 @@
       {% for check in record.state.checks %}
       <div class="check {{ 'passed' if check.passed else 'failed' }}"><span class="mark">{{ "✓" if check.passed else "✗" }}</span>
         <div>{{ check.name }}{% for problem in check.problems %}<span class="problem">{{ problem }}</span>{% endfor %}
-          <div>{% for citation in check.citations %}<span class="cite">{{ citation }}</span>{% endfor %}</div></div></div>
+          <div>{% for citation in check.citations %}<span class="cite">{{ citation | cite_label }}</span>{% endfor %}</div></div></div>
       {% endfor %}
       {% if record.send_problem %}<p class="message error" role="alert">{{ record.send_problem }}</p>{% endif %}
       {% if record.sent %}

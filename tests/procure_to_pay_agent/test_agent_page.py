@@ -287,8 +287,8 @@ def test_nothing_is_sent_until_the_analyst_clicks_send(application):
         shown = submit(client, file_name="S7_qty_short_vs_grn.pdf")
         run_id = run_id_of(shown)
         assert "On hold" in shown.text and "Send for approval" in shown.text and "Discard" in shown.text
-        assert "ap-policy.pdf §AP-4.2" in shown.text and "20 boxes of nuts have not arrived yet." in shown.text
-        assert "ap-policy.pdf §AP-5.1" in shown.text  # each check shows its own citations
+        assert 'ap-policy.pdf <span class="sect">§</span>AP-4.2' in shown.text and "20 boxes of nuts have not arrived yet." in shown.text
+        assert 'ap-policy.pdf <span class="sect">§</span>AP-5.1' in shown.text  # each check shows its own citations
         assert "₹42,000.00" in shown.text and "₹63,956.00" in shown.text  # amounts in Indian format
         assert requests_of(run_id) == []  # a proposal is only shown
         sent = client.post(f"/runs/{run_id}/send", data={"csrf": csrf(shown.text)})
