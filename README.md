@@ -151,23 +151,13 @@ claude mcp add --transport http procure-to-pay http://localhost:8100/mcp \
 
 Then, in Claude Code, check with `/mcp` that it is connected, and ask for example: *"Which invoices are on hold in Procure-to-Pay, and why?"*
 
-**VS Code**: create `.vscode/mcp.json`. VS Code asks for the key once and stores it securely.
+**VS Code** (version 1.99 or newer; MCP is built in). The repository already has `.vscode/mcp.json`. It works as Asha (`EMP-102`, Analyst) and holds no key: VS Code asks for the key once and stores it securely.
 
-```json
-{
-  "inputs": [
-    { "id": "procure-to-pay-key", "type": "promptString", "description": "Procure-to-Pay MCP key", "password": true }
-  ],
-  "servers": {
-    "procure-to-pay": {
-      "type": "http",
-      "url": "http://localhost:8100/mcp",
-      "headers": { "Authorization": "Bearer ${input:procure-to-pay-key}", "X-Acting-As": "EMP-102",
-                   "X-Agent-Name": "vscode" }
-    }
-  }
-}
-```
+1. Open the `procure-to-pay` folder in VS Code, then open `.vscode/mcp.json`.
+2. Click **Start** above `"procure-to-pay"`, and paste the value of `PROCURE_TO_PAY_MCP_KEY` from `.env` when asked. It should then show **Running** with 19 tools.
+3. Open Chat, switch to **Agent** mode, and ask, for example: *"Which suppliers are blocked in Procure-to-Pay?"*
+
+To work as someone else, change `X-Acting-As` in the file (for example `EMP-101` for Procurement) and click **Restart**. To enter a new key, run **MCP: Reset Cached Inputs** from the Command Palette. Requests made this way show in Approvals and in the invoice's history as *"…through VS Code"*.
 
 **Claude Desktop** (stdio, via Docker). Keep `docker compose up` running, then add this to `claude_desktop_config.json` and restart Claude Desktop:
 

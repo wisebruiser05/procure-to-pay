@@ -1,0 +1,21 @@
+{
+  "inputs": [
+    {
+      "id": "procure-to-pay-mcp-key",
+      "type": "promptString",
+      "description": "Procure-to-Pay MCP key (PROCURE_TO_PAY_MCP_KEY in .env)",
+      "password": true
+    }
+  ],
+  "servers": {
+    "procure-to-pay": {
+      "type": "http",
+      "url": "http://localhost:8100/mcp",
+      "headers": {
+        "Authorization": "Bearer ${input:procure-to-pay-mcp-key}",
+        "X-Acting-As": "EMP-102",
+        "X-Agent-Name": "vscode"
+      }
+    }
+  }
+}
