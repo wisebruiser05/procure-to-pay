@@ -1,4 +1,4 @@
-"""The REST API (Level 3). Two program keys: the MCP server's key may look up and ASK; only the agent
+"""The REST API. Two program keys: the MCP server's key may look up and ASK; only the agent
 page's key may approve, reject or read the audit log. Every call names the person it acts for
 (X-Acting-As) and gets exactly that person's rights. Problems always come back as {"error", "kind"},
 and every call lands in the audit log.

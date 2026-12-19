@@ -1,4 +1,4 @@
-"""Phase B3: Intake, the reading agent. The models are scripted stand-ins (no AI, no network, no cost),
+"""Intake, the reading agent. The models are scripted stand-ins (no AI, no network, no cost),
 answering with what a good model would read from each test invoice; the files are the real fixtures."""
 
 import io
@@ -101,7 +101,7 @@ def test_digital_pdf_is_read_from_its_text():
     text_model, vision_model = ScriptedChatModel(reading_json(S1)), ScriptedChatModel()
     intake, recorder = intake_with(text_model, vision_model)
     upload = {"file_name": "S1_clean_match.pdf", "file_content": (INVOICES / "S1_clean_match.pdf").read_bytes()}
-    result = anyio.run(lambda: run_once(stand_in_team(intake), {"run_id": "run-b3", **upload}))
+    result = anyio.run(lambda: run_once(stand_in_team(intake), {"run_id": "run-intake", **upload}))
     assert result["route"][:2] == ["file check", "intake"] and "problem" not in result
     assert result["invoice"]["invoice_number"] == "BOS-INV-2041" and result["invoice"]["total"] == "27730.00"
     assert result["maths"]["passed"] and "BOS-INV-2041" in result["invoice_text"]
@@ -167,7 +167,7 @@ def test_an_invoice_that_does_not_add_up_is_read_once_more():
 def test_a_picture_that_is_not_an_invoice_is_refused():
     intake, _ = intake_with(vision_model=ScriptedChatModel('{"is_invoice": false}'))
     upload = {"file_name": "X1_not_an_invoice.png", "file_content": (INVOICES / "X1_not_an_invoice.png").read_bytes()}
-    result = anyio.run(lambda: run_once(stand_in_team(intake), {"run_id": "run-b3-x1", **upload}))
+    result = anyio.run(lambda: run_once(stand_in_team(intake), {"run_id": "run-x1", **upload}))
     assert result["route"] == ["file check", "intake"] and result["problem"] == "This is not an invoice."
 
 

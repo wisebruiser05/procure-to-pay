@@ -279,7 +279,7 @@ Results go to `procure_to_pay_agent/evaluations/results/` (not committed).
 
 ## Tests
 
-They run against a separate test database, so your demo data is never touched. The agent's tests use stand-in models (no key needed), with the real system and MCP server in the same process.
+320 tests. They run against a separate test database, so your demo data is never touched. The agent's tests use stand-in models (no key needed), with the real system and MCP server in the same process. Each test file is named after what it checks, for example `test_sign_in.py`, `test_chats.py` or `test_agent_page.py`.
 
 ```bash
 docker compose run --rm procure-to-pay pytest tests/procure_to_pay -q
@@ -296,14 +296,15 @@ python -m venv .venv && .venv/bin/pip install -e ".[procure_to_pay,procure_to_pa
 
 | Folder | What is in it |
 |---|---|
-| `procure_to_pay/` | The system: `services/` (business rules), `rest_api/`, `audit/`, `documents/` (PDF search), `database/` (tables, migration), `seed_data/` (demo company) |
+| `procure_to_pay/` | The system: `services/` (business rules), `rest_api/`, `audit/`, `documents/` (PDF search), `database/` (tables, three migrations), `seed_data/` (demo company) |
 | `procure_to_pay_mcp/` | The MCP server |
 | `procure_to_pay_agent/` | The agent and its page. `agents/`: Intake, Matching, Exceptions, the supervisor and the question agent. `harness/`: limits, model calls, MCP, audit steps. `guardrails/`. `reading/`: PDF text, pictures. `reasoning/`: matching rules. `prompts/`. `agent_app/`: the page. `evaluations/`: the scorecard. |
 | `fixtures/` | Test invoices for the agent (S1–S7, X1–X3) and `generate.py`, which draws them from the demo company data |
 | `data/company_documents/` | The AP policy and the supplier contracts (PDF) |
 | `docker/`, `docker-compose.yml` | The containers |
 | `docs/` | How to use the MCP server and the agent, and the demo guide |
-| `tests/` | `procure_to_pay/` (the system and the MCP server), `procure_to_pay_agent/` (the agent and its page) |
+| `.vscode/mcp.json` | VS Code's connection to the MCP server (asks for the key; no key inside) |
+| `tests/` | `procure_to_pay/` (the system and the MCP server: database, demo data, documents, permissions and approvals, REST API, MCP server, sign-in, invoice cases, chats), `procure_to_pay_agent/` (the agent and its page: engine, connections, intake, the team, reasoning, the page, chats, readable answers, evaluations) |
 
 ## Settings and secrets
 
@@ -348,8 +349,8 @@ Where each requirement of the Level 3 task "Accounts Payable Invoice Agent" stan
 | **Multi-agent**: Intake, Matching, Exceptions and a supervisor | Done | `procure_to_pay_agent/agents/`, LangGraph in `run_graph.py` |
 | **Multimodal**: digital, scanned and photographed invoices, multi-page | Done (scans and photos need LM Studio) | `procure_to_pay_agent/reading/` |
 | Out-of-scope requests get "I can't help with that"; agent page with a text box | Done | http://localhost:8200 |
-| AC1 Matching invoice marked "ready for approval", citing the rule | Done | test_b4_team, scorecard |
-| AC2 Invoice 5% above the PO put on hold, quoting PO line and contract price | Done | test_b4_team, scorecard |
-| AC3 Same invoice uploaded twice flagged as duplicate | Done | test_b4_team, scorecard |
-| AC4 Scanned 3-page invoice fully extracted, line totals add up | Done (real run needs LM Studio) | test_b3_intake, scorecard |
-| AC5 Approving needs the Manager role and appears in the audit log | Done | test_phase4_rest_api, test_b5_agent_app, scorecard (3 checks) |
+| AC1 Matching invoice marked "ready for approval", citing the rule | Done | test_agent_team, scorecard |
+| AC2 Invoice 5% above the PO put on hold, quoting PO line and contract price | Done | test_agent_team, scorecard |
+| AC3 Same invoice uploaded twice flagged as duplicate | Done | test_agent_team, scorecard |
+| AC4 Scanned 3-page invoice fully extracted, line totals add up | Done (real run needs LM Studio) | test_intake_agent, scorecard |
+| AC5 Approving needs the Manager role and appears in the audit log | Done | test_rest_api, test_permissions_and_approvals, test_agent_page, scorecard (3 checks) |

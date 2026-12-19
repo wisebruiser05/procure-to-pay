@@ -1,4 +1,4 @@
-"""The rules engine (Level 3). Three roles: Procurement asks for supplier, order and goods-receipt
+"""The rules engine. Three roles: Procurement asks for supplier, order and goods-receipt
 changes; Analysts ask for invoice changes; a Manager on the agent page decides. Seven kinds of request; a Manager's approval of a READY invoice approves it for payment (AC5); the system checks
 duplicates and blocked suppliers again at the moment of approval.
 
@@ -46,7 +46,7 @@ def s1_invoice(routing_status="ready_for_approval") -> dict:
 
 # --------------------------------------------------------------------------- the permission table
 
-EXPECTED = {  # the approved Level 3 design, cell by cell
+EXPECTED = {  # the approved design, cell by cell
     Role.PROCUREMENT: {"view records and documents", "ask for supplier, purchase order and goods receipt changes",
                        "view the audit log"},
     Role.ANALYST: {"view records and documents", "ask for invoice changes", "view the audit log"},

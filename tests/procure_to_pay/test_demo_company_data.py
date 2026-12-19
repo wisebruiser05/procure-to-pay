@@ -1,4 +1,4 @@
-"""The demo company's data and documents (Level 3: three roles, the AP policy and fifteen contracts).
+"""The demo company's data and documents (three roles, the AP policy and fifteen contracts).
 
 Proves: every GSTIN is valid; tax is split the GST way; the printed documents exist, read back as
 text, cite-able by rule number and repeatable byte for byte; the seed loader fills the database

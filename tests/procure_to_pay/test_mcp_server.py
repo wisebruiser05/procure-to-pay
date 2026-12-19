@@ -1,4 +1,4 @@
-"""The Procure-to-Pay MCP server (Level 3). Claude Code, VS Code, Claude Desktop and our agents use the
+"""The Procure-to-Pay MCP server. Claude Code, VS Code, Claude Desktop and our agents use the
 system through it with the MCP key, acting for one person; the system - not the MCP server - decides
 what that person may do. 19 tools: 12 look-ups and 7 requests; none can approve.
 

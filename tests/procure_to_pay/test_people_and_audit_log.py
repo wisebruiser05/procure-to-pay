@@ -1,4 +1,4 @@
-"""The people, and the masked, append-only audit log (Level 3: no passwords; two roles)."""
+"""The people, and the masked, append-only audit log. (Passwords are tested in test_sign_in.py.)"""
 
 import pytest
 from sqlalchemy import select, text

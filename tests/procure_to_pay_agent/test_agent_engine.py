@@ -1,6 +1,6 @@
-"""Phase B2: the agent engine skeleton - settings, limits, model calls, step recording, the MCP
-connection, the file check and the supervisor's route. Real agents arrive in B3 and B4; here they
-are stand-ins, and the model is a scripted stand-in, so these tests are quick, repeatable and free.
+"""The agent engine - settings, limits, model calls, step recording, the MCP connection, the file check
+and the supervisor's route. The agents are stand-ins here (the real ones are tested in test_intake_agent.py
+and test_agent_team.py), and the model is a scripted stand-in, so these tests are quick, repeatable and free.
 """
 
 import ast
@@ -249,7 +249,7 @@ def stand_in_team(failed_check=False, in_scope=True, matching_problem=None) -> T
 
 
 def run(team, **start):
-    return anyio.run(lambda: run_once(team, {"run_id": "run-b2-route", **start}))
+    return anyio.run(lambda: run_once(team, {"run_id": "run-route", **start}))
 
 
 def s1_upload():

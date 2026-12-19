@@ -1,4 +1,4 @@
-"""Phase B5: the evaluations runner, against the real application and MCP server in-process, with a
+"""The evaluations runner, against the real application and MCP server in-process, with a
 stand-in that answers like a good model. (The real scorecard uses the real models; see the guide.)"""
 
 import json
@@ -18,7 +18,7 @@ from procure_to_pay_agent.settings import AgentSettings
 from procure_to_pay_mcp.run_mcp_server import McpServerSettings, build_http_app
 from tests.procure_to_pay.conftest import ANALYST, TEST_MCP_KEY, TEST_PAGE_KEY
 from tests.procure_to_pay_agent.stand_ins import ThoughtfulStandIn
-from tests.procure_to_pay_agent.test_b3_intake import reading_json
+from tests.procure_to_pay_agent.test_intake_agent import reading_json
 
 S4, S5 = data.SCENARIOS["S4_scanned_3_pages"]["invoice"], data.SCENARIOS["S5_phone_photo"]["invoice"]
 

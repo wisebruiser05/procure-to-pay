@@ -1,4 +1,4 @@
-"""Phase 1 - foundation: the database is built by the migrations, the audit log cannot be rewritten,
+"""The foundation: the database is built by the migrations, the audit log cannot be rewritten,
 and the system answers its health check."""
 
 import pytest
@@ -50,7 +50,8 @@ def test_health_check_reports_healthy_when_the_database_answers():
 
 
 def test_only_the_slim_tables_and_columns_exist():
-    """Level 3: no API keys, two-Manager approvals or due dates; a person has a username and a password hash only."""
+    """Only the tables this system needs: no API keys, two-Manager approvals or due dates; a person has a
+    username and a password hash only; each person's chats have their own two tables."""
     database = inspect(get_engine())
     tables = set(database.get_table_names())
     assert {"users", "suppliers", "items", "purchase_orders", "purchase_order_lines", "goods_receipts",

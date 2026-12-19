@@ -25,7 +25,7 @@ from procure_to_pay_agent.settings import AgentSettings
 from procure_to_pay_mcp.run_mcp_server import McpServerSettings, build_http_app
 from tests.procure_to_pay.conftest import TEST_DEMO_PASSWORD, TEST_MCP_KEY, TEST_PAGE_KEY, mcp_headers
 from tests.procure_to_pay_agent.stand_ins import ScriptedChatModel, look_up
-from tests.procure_to_pay_agent.test_b3_intake import reading_json
+from tests.procure_to_pay_agent.test_intake_agent import reading_json
 
 INVOICES = Path(__file__).resolve().parents[2] / "fixtures" / "invoices"
 SCENARIO = {name: scenario["invoice"] for name, scenario in data.SCENARIOS.items()}
@@ -95,7 +95,7 @@ def send_s1(client) -> ChangeRequest:
     return request
 
 
-# --------------------------------------------------------------------------- logging in (L-5)
+# --------------------------------------------------------------------------- logging in (requirement L-5: the role comes from who logs in)
 
 def test_agent_app_health(application):
     client, _ = agent_page(application)
@@ -277,7 +277,7 @@ def test_a_refused_file_is_shown_and_written_to_the_audit_log(application):
     assert steps == [("supervisor", "file refused", "refused", "EMP-102")]
 
 
-# --------------------------------------------------------------------------- human approval (L-2, AC5)
+# --------------------------------------------------------------------------- human approval (requirement L-2, AC5)
 
 def test_nothing_is_sent_until_the_analyst_clicks_send(application):
     client, _ = agent_page(application, reading_json(SCENARIO["S7_qty_short_vs_grn"]), EXPLANATION,

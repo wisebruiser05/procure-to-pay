@@ -1,4 +1,4 @@
-"""Phase B2: the agent's two connections to the company, tested against the real application and the
+"""The agent's two connections to the company, tested against the real application and the
 real MCP server, both running inside the test (no network, the throw-away test database):
 
   * ApplicationStepRecorder writes the agent's steps into the audit log;
@@ -32,14 +32,14 @@ def run_steps(run_id: str) -> list[tuple]:
 
 
 def test_step_recorder_posts_to_the_application(application):
-    recorder = ApplicationStepRecorder("http://procure-to-pay", TEST_PAGE_KEY, ANALYST, "run-b2-recorder",
+    recorder = ApplicationStepRecorder("http://procure-to-pay", TEST_PAGE_KEY, ANALYST, "run-recorder",
                                        transport=httpx.ASGITransport(app=application))
     anyio.run(lambda: recorder.record("intake", "read 1 page from the PDF text", details={"pages": 1}))
-    assert run_steps("run-b2-recorder") == [("agent_step", "intake", "read 1 page from the PDF text", "agent")]
+    assert run_steps("run-recorder") == [("agent_step", "intake", "read 1 page from the PDF text", "agent")]
     assert recorder.steps[0]["step"] == "read 1 page from the PDF text"  # kept for the page too
 
 
-def through_mcp(application, acting_as: str, tool: str, arguments: dict, run_id: str = "run-b2-mcp"):
+def through_mcp(application, acting_as: str, tool: str, arguments: dict, run_id: str = "run-mcp"):
     """The agent's CompanySystem, talking to the real MCP server, which talks to the real application."""
     import httpx2
 
@@ -68,9 +68,9 @@ def through_mcp(application, acting_as: str, tool: str, arguments: dict, run_id:
 
 
 def test_mcp_answers_come_back_as_data(application):
-    order = through_mcp(application, ANALYST, "get_purchase_order", {"po_number": "PO-1006"}, run_id="run-b2-data")
+    order = through_mcp(application, ANALYST, "get_purchase_order", {"po_number": "PO-1006"}, run_id="run-data")
     assert order["po_number"] == "PO-1006" and order["lines"]
-    assert ("api_call", "matching", "GET /api/v1/purchase-orders/{po_number}", "agent") in run_steps("run-b2-data")
+    assert ("api_call", "matching", "GET /api/v1/purchase-orders/{po_number}", "agent") in run_steps("run-data")
 
 
 def test_mcp_refusals_and_errors_are_clear(application):
@@ -81,13 +81,13 @@ def test_mcp_refusals_and_errors_are_clear(application):
 
 
 def test_mcp_down_gives_a_clear_message():
-    company = CompanySystem("http://127.0.0.1:9/mcp", "not-used", ANALYST, "run-b2-down", RunBudget(RunLimits()))
+    company = CompanySystem("http://127.0.0.1:9/mcp", "not-used", ANALYST, "run-down", RunBudget(RunLimits()))
     with pytest.raises(ToolFailed, match="Could not reach the Procure-to-Pay MCP server"):
         anyio.run(lambda: company.call("matching", "get_supplier", {"supplier_id": "SUP-001"}))
 
 
 def test_the_page_key_records_steps_but_the_mcp_key_cannot(application):
-    recorder = ApplicationStepRecorder("http://procure-to-pay", TEST_MCP_KEY, ANALYST, "run-b2-wrong-key",
+    recorder = ApplicationStepRecorder("http://procure-to-pay", TEST_MCP_KEY, ANALYST, "run-wrong-key",
                                        transport=httpx.ASGITransport(app=application))
     anyio.run(lambda: recorder.record("intake", "should not be written"))
-    assert ("agent_step", "intake", "should not be written", "agent") not in run_steps("run-b2-wrong-key")
+    assert ("agent_step", "intake", "should not be written", "agent") not in run_steps("run-wrong-key")

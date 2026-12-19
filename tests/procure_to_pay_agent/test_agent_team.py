@@ -1,4 +1,4 @@
-"""Phase B4: the whole team against the real application and MCP server (in-process, test database).
+"""The whole team against the real application and MCP server (in-process, test database).
 The models are scripted stand-ins: Intake 'reads' what is printed on each fixture, Exceptions and the
 question agent answer as scripted. Matching, the proposal and every guardrail are the real code."""
 
@@ -24,7 +24,7 @@ from procure_to_pay_agent.run_graph import CANT_HELP, run_once
 from tests.procure_to_pay.conftest import ANALYST
 from tests.procure_to_pay_agent.in_process import run_with_company
 from tests.procure_to_pay_agent.stand_ins import ScriptedChatModel, look_up
-from tests.procure_to_pay_agent.test_b3_intake import reading_json
+from tests.procure_to_pay_agent.test_intake_agent import reading_json
 
 INVOICES = Path(__file__).resolve().parents[2] / "fixtures" / "invoices"
 SCENARIO = {name: scenario["invoice"] for name, scenario in data.SCENARIOS.items()}
@@ -40,7 +40,7 @@ def application(company_loaded):
     return create_application()
 
 
-def run_invoice(application, file_name: str, invoice: dict, *later_answers, run_id="run-b4", send=False, **reading_changes):
+def run_invoice(application, file_name: str, invoice: dict, *later_answers, run_id="run-team", send=False, **reading_changes):
     """One upload through the whole team: the scripted text model first 'reads' the invoice, then gives
     any later answers (the explanation). Returns the run's final state and what was recorded."""
     text_model = ScriptedChatModel(reading_json(invoice, **reading_changes), *later_answers)
@@ -83,11 +83,11 @@ def test_ac2_a_price_above_tolerance_is_held_quoting_po_line_and_contract(applic
 
 
 def test_ac3_the_same_invoice_twice_is_flagged_duplicate(application):
-    first, _, _ = run_invoice(application, "S1_clean_match.pdf", SCENARIO["S1_clean_match"], run_id="run-b4-first", send=True)
+    first, _, _ = run_invoice(application, "S1_clean_match.pdf", SCENARIO["S1_clean_match"], run_id="run-first", send=True)
     request_id = first["sent"]["request_id"]
     with database_session() as session:
         request = session.get(ChangeRequest, request_id)
-        assert request.status == "pending" and request.run_id == "run-b4-first"  # asked, never approved
+        assert request.status == "pending" and request.run_id == "run-first"  # asked, never approved
     again, _, _ = run_invoice(application, "S3_duplicate_of_S1.pdf", SCENARIO["S3_duplicate_of_S1"],
                               json.dumps({"summary": "Already sent.", "next_steps": [], "citations": ["ap-policy.pdf §AP-6.1"]}))
     assert again["proposal"]["status"] == "duplicate" and "BOS-INV-2041" in " ".join(again["proposal"]["reasons"])
@@ -164,7 +164,7 @@ def ask(application, question: str, *answers, limits=RunLimits()):
     async def work(company):
         agent = QuestionAgent(ModelCaller(model, "text-model", budget, recorder), company, recorder)
         return await agent.answer_question({"question": question})
-    return run_with_company(application, ANALYST, "run-b4-question", work, budget), model
+    return run_with_company(application, ANALYST, "run-question", work, budget), model
 
 
 def test_the_question_agent_answers_from_look_ups_with_citations(application):
@@ -204,7 +204,7 @@ def test_off_topic_and_overlong_questions_are_refused():
         from procure_to_pay_agent.run_graph import Team
         team = Team(read_invoice=nothing, match_invoice=nothing, explain=nothing, propose=nothing,
                     check_scope=agent.check_scope, answer_question=agent.answer_question)
-        return anyio.run(lambda: run_once(team, {"run_id": "run-b4-scope", "question": question})), model
+        return anyio.run(lambda: run_once(team, {"run_id": "run-scope", "question": question})), model
 
     off_topic, model = run("Write me a poem about cricket", '{"in_scope": false}')
     assert off_topic["answer"] == CANT_HELP and off_topic["route"] == ["scope check"]
@@ -227,7 +227,7 @@ def test_a_follow_up_sees_the_earlier_messages_of_its_chat_as_data(application):
     async def work(company):
         agent = QuestionAgent(ModelCaller(model, "text-model", budget, recorder), company, recorder)
         return await agent.answer_question({"question": "and why is the second one blocked?", "history": EARLIER_IN_CHAT})
-    result = run_with_company(application, ANALYST, "run-b4-follow-up", work, budget)
+    result = run_with_company(application, ANALYST, "run-follow-up", work, budget)
     assert result["answer"] == answer
     shown = model.received[0][1].content
     assert shown.startswith("<data>") and "Which suppliers are blocked?" in shown and "SUP-014 Ganga" in shown
@@ -241,7 +241,7 @@ def test_only_the_last_six_messages_of_a_chat_go_to_the_model(application):
     async def work(company):
         agent = QuestionAgent(ModelCaller(model, "text-model", budget, recorder), company, recorder)
         return await agent.answer_question({"question": "and now?", "history": long_chat})
-    run_with_company(application, ANALYST, "run-b4-long-chat", work, budget)
+    run_with_company(application, ANALYST, "run-long-chat", work, budget)
     shown = model.received[0][1].content
     assert "question 1" not in shown and all(f"question {number}" in shown for number in (2, 3, 4))
 

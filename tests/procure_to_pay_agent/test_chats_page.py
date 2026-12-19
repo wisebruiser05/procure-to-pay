@@ -8,7 +8,7 @@ import pytest
 
 from procure_to_pay.main import create_application
 from tests.procure_to_pay_agent.stand_ins import ScriptedChatModel, look_up
-from tests.procure_to_pay_agent.test_b5_agent_app import ASHA, RAVI, agent_page, csrf, log_in
+from tests.procure_to_pay_agent.test_agent_page import ASHA, RAVI, agent_page, csrf, log_in
 
 BLOCKED = "SUP-007 Narmada and SUP-014 Ganga are blocked (ap-policy.pdf §AP-7.8)."
 WHY = "SUP-014's GSTIN is suspended for returns not filed since September (ap-policy.pdf §AP-7.8)."

@@ -1,4 +1,4 @@
-"""The agent's reasoning rules (procure_to_pay_agent/reasoning, kept for sub-project B): every test invoice
+"""The agent's reasoning rules (procure_to_pay_agent/reasoning): every test invoice
 routes the way the AP policy demands. Plain Python only: no AI, no network, no database.
 
 The purchase orders and goods receipts come straight from the company data, shaped the way the
