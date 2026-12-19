@@ -3,11 +3,13 @@
 
   Actor        who is acting: the person chosen on the agent page ("Acting as"), their role, and how
                the call reached the system (mcp, agent or page).
-  PERMISSIONS  the two roles of the Level 3 capstone and what each may do.
+  PERMISSIONS  the three roles and what each may do.
   require...   small checks that raise NotAllowed with a sentence a person can understand.
 
 Three rules sit on top of the table:
-  Analysts ask   only an Analyst may ask for a change; a Manager approves or rejects it.
+  duties split  Procurement asks for supplier, order and goods-receipt changes; an Analyst asks for
+                 invoice changes; a Manager approves or rejects them all. Whoever orders the goods
+                 never books the invoice (ap-policy.pdf §AP-2.3).
   people decide  approving or rejecting needs a person on the agent page (the page key). The MCP
                  server, and so every AI agent, can only ask (ap-policy.pdf §AP-2.3).
   maker-checker  the person who asked for a change can never decide it (ap-policy.pdf §AP-2.4);
@@ -53,14 +55,28 @@ class Actor:
 
 class Permission(StrEnum):
     VIEW_RECORDS = "view records and documents"
-    REQUEST_CHANGES = "ask for changes"
+    REQUEST_PURCHASING_CHANGES = "ask for supplier, purchase order and goods receipt changes"
+    REQUEST_INVOICE_CHANGES = "ask for invoice changes"
     DECIDE_REQUESTS = "approve or reject requests"
     VIEW_AUDIT_LOG = "view the audit log"
 
 
 PERMISSIONS: dict[str, set[Permission]] = {
-    Role.ANALYST: {Permission.VIEW_RECORDS, Permission.REQUEST_CHANGES, Permission.VIEW_AUDIT_LOG},
+    Role.PROCUREMENT: {Permission.VIEW_RECORDS, Permission.REQUEST_PURCHASING_CHANGES, Permission.VIEW_AUDIT_LOG},
+    Role.ANALYST: {Permission.VIEW_RECORDS, Permission.REQUEST_INVOICE_CHANGES, Permission.VIEW_AUDIT_LOG},
     Role.MANAGER: {Permission.VIEW_RECORDS, Permission.DECIDE_REQUESTS, Permission.VIEW_AUDIT_LOG},
+}
+
+
+# Which permission each kind of request needs.
+PERMISSION_TO_REQUEST: dict[str, Permission] = {
+    ChangeRequestType.CREATE_SUPPLIER: Permission.REQUEST_PURCHASING_CHANGES,
+    ChangeRequestType.UPDATE_SUPPLIER_STATUS: Permission.REQUEST_PURCHASING_CHANGES,
+    ChangeRequestType.CREATE_PURCHASE_ORDER: Permission.REQUEST_PURCHASING_CHANGES,
+    ChangeRequestType.UPDATE_PURCHASE_ORDER_STATUS: Permission.REQUEST_PURCHASING_CHANGES,
+    ChangeRequestType.RECORD_GOODS_RECEIPT: Permission.REQUEST_PURCHASING_CHANGES,
+    ChangeRequestType.RECORD_INVOICE: Permission.REQUEST_INVOICE_CHANGES,
+    ChangeRequestType.UPDATE_INVOICE_STATUS: Permission.REQUEST_INVOICE_CHANGES,
 }
 
 
@@ -75,11 +91,17 @@ def require(actor: Actor, permission: Permission) -> None:
 
 
 def require_can_request(actor: Actor, request_type: str) -> None:
-    if request_type not in set(ChangeRequestType):
+    if request_type not in PERMISSION_TO_REQUEST:
         raise NotAllowed(f"'{request_type}' is not a kind of request this system knows.")
-    if not can(actor, Permission.REQUEST_CHANGES):
-        raise NotAllowed(f"{actor.described} may not ask for changes: only Analysts ask for changes; "
+    needed = PERMISSION_TO_REQUEST[request_type]
+    if can(actor, needed):
+        return
+    if actor.role == Role.MANAGER:
+        raise NotAllowed(f"{actor.described} may not ask for changes: Procurement and Analysts ask; "
                          "Managers approve them.")
+    asker = " or ".join(role for role, permissions in PERMISSIONS.items() if needed in permissions)
+    raise NotAllowed(f"{actor.described} may not ask for '{request_type}': only {asker} may "
+                     "(segregation of duties, ap-policy.pdf §AP-2.3).")
 
 
 def require_person_on_page(actor: Actor, what: str) -> None:

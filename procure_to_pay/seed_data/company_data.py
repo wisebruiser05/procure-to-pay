@@ -34,11 +34,13 @@ COMPANY["gstin"] = make_gstin(COMPANY["state_code"], COMPANY["pan"])
 
 # Three people, chosen on the agent page ("Acting as"). Analysts ask for changes; the Manager decides.
 USERS = [
+    {"employee_code": "EMP-101", "full_name": "Neha Kulkarni", "role": "Procurement",
+     "job_title": "Procurement Officer"},
     {"employee_code": "EMP-102", "full_name": "Asha Rao", "role": "Analyst", "job_title": "AP Analyst"},
     {"employee_code": "EMP-103", "full_name": "Vikram Joshi", "role": "Analyst", "job_title": "Senior AP Analyst"},
     {"employee_code": "EMP-104", "full_name": "Ravi Shah", "role": "Manager", "job_title": "AP Manager"},
 ]
-ANALYST, SECOND_ANALYST, MANAGER = "EMP-102", "EMP-103", "EMP-104"
+PROCUREMENT, ANALYST, SECOND_ANALYST, MANAGER = "EMP-101", "EMP-102", "EMP-103", "EMP-104"
 for user in USERS:
     user["email"] = user["full_name"].lower().replace(" ", ".") + "@acme.example"
 

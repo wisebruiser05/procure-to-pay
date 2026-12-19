@@ -11,7 +11,7 @@ revision: 1.0 | 1 April 2024 | First issue
 revision: 2.0 | 1 April 2025 | Three-way match tolerance set at 2%; duplicate rules added
 revision: 3.0 | 1 April 2026 | Maker-checker, roles and audit rules; GST checks moved to the GST guide
 revision: 3.2 | 1 December 2026 | Status changes (AP-10)
-revision: 4.0 | 19 December 2026 | Two roles, approvals on the agent page; two-Manager approval and GST routing withdrawn
+revision: 4.0 | 19 December 2026 | Three roles, approvals on the agent page; two-Manager approval and GST routing withdrawn
 ---
 
 # Accounts Payable Policy
@@ -22,9 +22,9 @@ This policy sets how supplier invoices are received, checked, routed and approve
 
 ## AP-2 Roles and approval authority
 
-### AP-2.1 Analyst
+### AP-2.1 Procurement and Analyst
 
-An AP Analyst receives invoices, runs the three-way match and routes each invoice to the correct status. An Analyst may request changes to the Procure-to-Pay system: recording an invoice or changing its status, adding a supplier or changing its status, raising a purchase order or changing its status, and recording a goods receipt. An Analyst may not approve or reject any change.
+A Procurement Officer may request changes to suppliers and purchasing: adding a supplier or changing its status, raising a purchase order or changing its status, and recording a goods receipt. An AP Analyst receives invoices, runs the three-way match and routes each invoice to the correct status; an Analyst may request recording an invoice or changing its status. Neither may approve or reject any change.
 
 ### AP-2.2 Manager approval
 
@@ -32,7 +32,7 @@ Only an AP Manager may approve or reject a change, including the recording of an
 
 ### AP-2.3 Segregation of duties
 
-No change to the Procure-to-Pay system may be made by an automated agent without a person reviewing and approving it. Agents and other programs may read records and prepare requests only. They can never approve a request or an invoice; approvals are made only by a person on the agent page.
+The person who orders goods never books the supplier's invoice: Procurement may not request invoice changes, and an Analyst may not request supplier, purchase order or goods receipt changes. No change to the Procure-to-Pay system may be made by an automated agent without a person reviewing and approving it. Agents and other programs may read records and prepare requests only. They can never approve a request or an invoice; approvals are made only by a person on the agent page.
 
 ### AP-2.4 Maker-checker
 
@@ -40,7 +40,7 @@ The person who requests a change can never approve the same change. A second per
 
 ### AP-2.5 Acting in a role
 
-Each person works in the role chosen on the agent page (Analyst or Manager). The Procure-to-Pay system refuses any action the chosen role may not take, whether it comes from a person or from an agent acting for them.
+Each person works in the role chosen on the agent page (Procurement, Analyst or Manager). The Procure-to-Pay system refuses any action the chosen role may not take, whether it comes from a person or from an agent acting for them.
 
 ## AP-3 Required documents
 

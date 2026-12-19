@@ -9,17 +9,17 @@ from procure_to_pay.database.connection import database_session, get_engine
 from procure_to_pay.database.tables import AuditEvent, Channel
 from procure_to_pay.services import change_requests, people
 from procure_to_pay.services.errors import NotAllowed
-from tests.procure_to_pay.conftest import ANALYST, MANAGER, acting
+from tests.procure_to_pay.conftest import MANAGER, PROCUREMENT, acting
 
 
 # --------------------------------------------------------------------------- the people
 
-def test_the_acting_as_list_has_two_analysts_and_one_manager(session):
-    assert [(person["employee_code"], person["role"]) for person in people.everyone(session)] == \
-        [("EMP-102", "Analyst"), ("EMP-103", "Analyst"), ("EMP-104", "Manager")]
+def test_the_acting_as_list_has_one_person_per_duty(session):
+    assert sorted((person["employee_code"], person["role"]) for person in people.everyone(session)) == \
+        [("EMP-101", "Procurement"), ("EMP-102", "Analyst"), ("EMP-103", "Analyst"), ("EMP-104", "Manager")]
 
 
-@pytest.mark.parametrize("code", [None, "", "EMP-999", "EMP-101"])
+@pytest.mark.parametrize("code", [None, "", "EMP-999", "EMP-105"])
 def test_acting_as_nobody_or_an_unknown_person_is_refused(session, code):
     with pytest.raises(NotAllowed):
         people.actor_for(session, code)
@@ -66,8 +66,8 @@ def test_requests_and_refusals_are_audited_with_masked_details(session):
 
 
 def test_new_supplier_details_are_masked_in_the_audit_log(session):
-    asha = acting(session, ANALYST)
-    change_requests.submit_request(session, asha, "create_supplier", {"supplier": {
+    neha = acting(session, PROCUREMENT)
+    change_requests.submit_request(session, neha, "create_supplier", {"supplier": {
         "name": "Deccan Fasteners Pvt Ltd", "gstin": "27AAECD1234F1Z5", "pan": "AAECD1234F",
         "address": "Plot 4, MIDC Bhosari, Pune", "contact_name": "Sunita Pawar", "contact_phone": "+91 98220 33441",
         "contact_email": "sunita.pawar@deccan.example", "bank_name": "SBI", "bank_account_number": "38012345678",

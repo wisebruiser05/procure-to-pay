@@ -1,5 +1,5 @@
-"""The rules engine (Level 3). Two roles: Analysts ask, a Manager on the agent page decides. Seven kinds
-of request; a Manager's approval of a READY invoice approves it for payment (AC5); the system checks
+"""The rules engine (Level 3). Three roles: Procurement asks for supplier, order and goods-receipt
+changes; Analysts ask for invoice changes; a Manager on the agent page decides. Seven kinds of request; a Manager's approval of a READY invoice approves it for payment (AC5); the system checks
 duplicates and blocked suppliers again at the moment of approval.
 
 Every test works on the demo company and its changes are undone afterwards (see conftest.py).
@@ -24,7 +24,7 @@ from procure_to_pay.services import change_requests, invoices, purchase_orders
 from procure_to_pay.services.access_control import PERMISSIONS
 from procure_to_pay.services.change_requests import REQUEST_HANDLERS
 from procure_to_pay.services.errors import BusinessRuleError, NotAllowed
-from tests.procure_to_pay.conftest import ANALYST, MANAGER, SECOND_ANALYST, acting
+from tests.procure_to_pay.conftest import ANALYST, MANAGER, PROCUREMENT, SECOND_ANALYST, acting
 
 
 def invoice_called(session, invoice_number: str) -> Invoice:
@@ -47,7 +47,9 @@ def s1_invoice(routing_status="ready_for_approval") -> dict:
 # --------------------------------------------------------------------------- the permission table
 
 EXPECTED = {  # the approved Level 3 design, cell by cell
-    Role.ANALYST: {"view records and documents", "ask for changes", "view the audit log"},
+    Role.PROCUREMENT: {"view records and documents", "ask for supplier, purchase order and goods receipt changes",
+                       "view the audit log"},
+    Role.ANALYST: {"view records and documents", "ask for invoice changes", "view the audit log"},
     Role.MANAGER: {"view records and documents", "approve or reject requests", "view the audit log"},
 }
 
@@ -65,8 +67,30 @@ def test_there_are_exactly_seven_kinds_of_request():
 
 @pytest.mark.parametrize("request_type", list(ChangeRequestType))
 def test_a_manager_never_asks_for_changes(session, request_type):
-    with pytest.raises(NotAllowed, match="only Analysts ask"):
+    with pytest.raises(NotAllowed, match="Managers approve"):
         ask(session, MANAGER, request_type, {})
+
+
+INVOICE_TYPES = {"record_invoice", "update_invoice_status"}
+
+
+@pytest.mark.parametrize("request_type", sorted(set(ChangeRequestType) - INVOICE_TYPES))
+def test_an_analyst_cannot_ask_for_supplier_order_or_goods_changes(session, request_type):
+    with pytest.raises(NotAllowed, match="Procurement"):
+        ask(session, ANALYST, request_type, {})
+
+
+@pytest.mark.parametrize("request_type", sorted(INVOICE_TYPES))
+def test_procurement_cannot_ask_for_invoice_changes(session, request_type):
+    """Segregation of duties: whoever orders the goods never books the invoice (ap-policy.pdf §AP-2.3)."""
+    with pytest.raises(NotAllowed, match="Analyst"):
+        ask(session, PROCUREMENT, request_type, {})
+
+
+def test_procurement_can_never_approve(session):
+    request = ask(session, ANALYST, "record_invoice", s1_invoice())
+    with pytest.raises(NotAllowed, match="Only a Manager"):
+        approve(session, request, PROCUREMENT)
 
 
 def test_the_same_rules_apply_through_mcp_and_the_agent(session):
@@ -114,6 +138,7 @@ def test_waiting_for_me_is_the_managers_queue_only(session):
     assert {"create_supplier", "create_purchase_order", "record_invoice"} <= \
         {item["request_type"] for item in ravi["results"]}
     assert asha["total"] == 0
+    assert change_requests.list_requests(session, acting(session, PROCUREMENT), waiting_for_me=True)["total"] == 0
 
 
 # --------------------------------------------------------------------------- AC5: approving an invoice
@@ -217,19 +242,19 @@ def test_new_supplier_exists_only_after_approval(session):
 def test_new_supplier_whose_gstin_does_not_hold_its_pan_is_refused(session):
     values = {**data.PENDING_NEW_SUPPLIER, "pan": "AAAAA0000A"}
     with pytest.raises(BusinessRuleError, match="PAN inside the GSTIN"):
-        ask(session, ANALYST, "create_supplier", {"supplier": values})
+        ask(session, PROCUREMENT, "create_supplier", {"supplier": values})
 
 
 def test_blocking_a_supplier_needs_a_reason_and_takes_effect_on_approval(session):
     with pytest.raises(BusinessRuleError, match="why"):
-        ask(session, ANALYST, "update_supplier_status", {"supplier_id": "SUP-002", "new_status": "blocked"})
-    request = ask(session, ANALYST, "update_supplier_status",
+        ask(session, PROCUREMENT, "update_supplier_status", {"supplier_id": "SUP-002", "new_status": "blocked"})
+    request = ask(session, PROCUREMENT, "update_supplier_status",
                   {"supplier_id": "SUP-002", "new_status": "blocked", "status_reason": "Quality failure, NCR-77"})
     assert session.get(Supplier, "SUP-002").status == "active"
     approve(session, request)
     assert session.get(Supplier, "SUP-002").status == "blocked"
     with pytest.raises(BusinessRuleError, match="already blocked"):
-        ask(session, ANALYST, "update_supplier_status",
+        ask(session, PROCUREMENT, "update_supplier_status",
             {"supplier_id": "SUP-002", "new_status": "blocked", "status_reason": "again"})
 
 
@@ -237,12 +262,12 @@ def test_blocking_a_supplier_needs_a_reason_and_takes_effect_on_approval(session
 
 def test_purchase_order_only_at_contract_price_and_only_for_active_suppliers(session):
     with pytest.raises(BusinessRuleError, match="contract price"):
-        ask(session, ANALYST, "create_purchase_order",
+        ask(session, PROCUREMENT, "create_purchase_order",
             {"supplier_id": "SUP-002", "lines": [{"item_code": "BLT-M8-100", "quantity": 10, "unit_price": "1300"}]})
     with pytest.raises(BusinessRuleError, match="blocked"):
-        ask(session, ANALYST, "create_purchase_order",
+        ask(session, PROCUREMENT, "create_purchase_order",
             {"supplier_id": "SUP-007", "lines": [{"item_code": next(iter(data.CATALOGUE["SUP-007"])), "quantity": 1}]})
-    request = ask(session, ANALYST, "create_purchase_order",
+    request = ask(session, PROCUREMENT, "create_purchase_order",
                   {"supplier_id": "SUP-002", "lines": [{"item_code": "BLT-M8-100", "quantity": 10}]})
     assert request.target_reference == "PO-1012"  # PO-1011 is already waiting
     approve(session, request)
@@ -253,11 +278,11 @@ def test_purchase_order_only_at_contract_price_and_only_for_active_suppliers(ses
 
 def test_received_goods_mean_close_not_cancel(session):
     with pytest.raises(BusinessRuleError, match="close it instead"):
-        ask(session, ANALYST, "update_purchase_order_status", {"po_number": "PO-1006", "new_status": "cancelled"},
+        ask(session, PROCUREMENT, "update_purchase_order_status", {"po_number": "PO-1006", "new_status": "cancelled"},
             reason="not needed")
     with pytest.raises(BusinessRuleError, match="'closed' or 'cancelled'"):
-        ask(session, ANALYST, "update_purchase_order_status", {"po_number": "PO-1006", "new_status": "open"})
-    approve(session, ask(session, ANALYST, "update_purchase_order_status",
+        ask(session, PROCUREMENT, "update_purchase_order_status", {"po_number": "PO-1006", "new_status": "open"})
+    approve(session, ask(session, PROCUREMENT, "update_purchase_order_status",
                          {"po_number": "PO-1006", "new_status": "closed"},
                          reason="Supplier cannot deliver the last 20 nuts"))
     purchase_order = session.get(PurchaseOrder, "PO-1006")
@@ -266,9 +291,9 @@ def test_received_goods_mean_close_not_cancel(session):
 
 def test_goods_receipt_can_never_exceed_what_was_ordered(session):
     with pytest.raises(BusinessRuleError, match="only 100 were ordered"):
-        ask(session, ANALYST, "record_goods_receipt",
+        ask(session, PROCUREMENT, "record_goods_receipt",
             {"po_number": "PO-1006", "lines": [{"item_code": "NUT-M8-100", "quantity_received": 30}]})
-    request = ask(session, ANALYST, "record_goods_receipt",
+    request = ask(session, PROCUREMENT, "record_goods_receipt",
                   {"po_number": "PO-1006", "lines": [{"item_code": "NUT-M8-100", "quantity_received": 20}]})
     result = approve(session, request).result_summary
     assert result.startswith("GRN-") and "PO-1006" in result

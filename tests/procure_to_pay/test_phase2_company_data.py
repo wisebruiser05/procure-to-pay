@@ -127,8 +127,8 @@ def count(session, table) -> int:
 
 def test_seed_loads_the_whole_company(seeded_database):
     with database_session() as session:
-        assert count(session, User) == len(data.USERS) == 3
-        assert sorted(session.scalars(select(User.role))) == ["Analyst", "Analyst", "Manager"]
+        assert count(session, User) == len(data.USERS) == 4
+        assert sorted(session.scalars(select(User.role))) == ["Analyst", "Analyst", "Manager", "Procurement"]
         assert count(session, Supplier) == len(data.SUPPLIERS)
         assert count(session, PurchaseOrder) == len(data.PURCHASE_ORDERS)
         assert count(session, Invoice) == len(data.INVOICE_HISTORY)
@@ -172,7 +172,9 @@ def test_the_approvals_queue_has_work_for_the_manager(seeded_database):
         pending = session.scalars(select(ChangeRequest).where(
             ChangeRequest.status == ChangeRequestStatus.PENDING)).all()
         assert {"create_purchase_order", "create_supplier", "record_invoice"} <= {r.request_type for r in pending}
-        assert {r.requested_by.role for r in pending} == {"Analyst"}
+        roles = {r.request_type: r.requested_by.role for r in pending}
+        assert roles["record_invoice"] == "Analyst"
+        assert roles["create_purchase_order"] == roles["create_supplier"] == "Procurement"
         agent_request = next(request for request in pending if request.requested_via_channel == "agent")
         assert agent_request.run_id and agent_request.agent_name
 

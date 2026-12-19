@@ -15,7 +15,15 @@ from procure_to_pay.main import create_application
 from procure_to_pay.seed_data import company_data as data
 from procure_to_pay.services import invoices
 from procure_to_pay.settings import ProcureToPaySettings, require_keys
-from tests.procure_to_pay.conftest import ANALYST, MANAGER, SECOND_ANALYST, acting, mcp_headers, page_headers
+from tests.procure_to_pay.conftest import (
+    ANALYST,
+    MANAGER,
+    PROCUREMENT,
+    SECOND_ANALYST,
+    acting,
+    mcp_headers,
+    page_headers,
+)
 
 RUN = "api-test-run-1"
 
@@ -70,10 +78,10 @@ def test_every_call_must_name_a_real_person(client, acting_as):
     assert response.status_code == 403 and response.json()["kind"] == "refused"
 
 
-def test_the_people_list_offers_both_roles(client):
+def test_the_people_list_offers_every_role(client):
     people = client.get("/api/v1/people", headers=page_headers(MANAGER)).json()["people"]
-    assert [(person["employee_code"], person["role"]) for person in people] == \
-        [("EMP-102", "Analyst"), ("EMP-103", "Analyst"), ("EMP-104", "Manager")]
+    assert sorted((person["employee_code"], person["role"]) for person in people) == \
+        [("EMP-101", "Procurement"), ("EMP-102", "Analyst"), ("EMP-103", "Analyst"), ("EMP-104", "Manager")]
 
 
 def test_the_mcp_key_can_never_claim_to_be_the_agent_page(client):
@@ -106,8 +114,8 @@ def test_unknown_records_get_a_404_with_a_readable_message(client):
                                                                 "kind": "not_found"}
 
 
-def test_both_roles_can_look_things_up_with_either_key(client):
-    for headers in (mcp_headers(ANALYST), mcp_headers(MANAGER), page_headers(MANAGER)):
+def test_every_role_can_look_things_up_with_either_key(client):
+    for headers in (mcp_headers(PROCUREMENT), mcp_headers(ANALYST), mcp_headers(MANAGER), page_headers(MANAGER)):
         assert client.get("/api/v1/suppliers", headers=headers).status_code == 200
 
 
@@ -153,7 +161,7 @@ def test_a_manager_cannot_ask_for_changes(client):
 
 
 def test_business_rules_answer_422_with_a_readable_reason(client):
-    response = client.post("/api/v1/requests", headers=via_mcp(), json={
+    response = client.post("/api/v1/requests", headers=via_mcp(PROCUREMENT), json={
         "request_type": "record_goods_receipt",
         "values": {"po_number": "PO-1006", "lines": [{"item_code": "NUT-M8-100", "quantity_received": 30}]}})
     assert response.status_code == 422 and response.json()["kind"] == "rule_failed"

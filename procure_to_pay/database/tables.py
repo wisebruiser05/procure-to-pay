@@ -39,7 +39,8 @@ PERCENT = Numeric(5, 2)  # e.g. 18.00 for an 18% GST rate
 
 
 class Role(StrEnum):
-    ANALYST = "Analyst"  # reads invoices and asks for changes
+    PROCUREMENT = "Procurement"  # asks for supplier, purchase order and goods receipt changes
+    ANALYST = "Analyst"  # asks for invoice changes (often through the agent)
     MANAGER = "Manager"  # approves or rejects changes, on the agent page only
 
 

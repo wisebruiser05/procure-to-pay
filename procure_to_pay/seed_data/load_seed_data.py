@@ -82,14 +82,14 @@ def load_suppliers_and_items(session: Session) -> None:
 
 
 def load_purchase_orders(session: Session, people: dict[str, User]) -> None:
-    analyst, manager = people[data.ANALYST], people[data.MANAGER]
+    procurement, manager = people[data.PROCUREMENT], people[data.MANAGER]
     for po_number, supplier_id, order_date, ordered, status in data.PURCHASE_ORDERS:
         ordered_on = date.fromisoformat(order_date)
         purchase_order = PurchaseOrder(
             po_number=po_number, supplier_id=supplier_id, order_date=ordered_on,
             expected_delivery_date=ordered_on + timedelta(days=7),
             delivery_location=data.RECEIVING_LOCATIONS.get(supplier_id, "Stores - Pune"),
-            status=status, created_by_user_id=analyst.id, approved_by_user_id=manager.id,
+            status=status, created_by_user_id=procurement.id, approved_by_user_id=manager.id,
             notes=data.CANCELLED_PURCHASE_ORDER_NOTES.get(po_number, ""), created_at=at(ordered_on, 10),
         )
         purchase_order.lines = [PurchaseOrderLine(**line) for line in data.purchase_order_lines(supplier_id, ordered)]
@@ -102,7 +102,7 @@ def load_goods_receipts(session: Session, people: dict[str, User]) -> None:
         purchase_order = session.get(PurchaseOrder, po_number)
         receipt = GoodsReceipt(
             grn_number=grn_number, po_number=po_number, received_date=date.fromisoformat(received_date),
-            received_at_location=purchase_order.delivery_location, recorded_by_user_id=people[data.SECOND_ANALYST].id,
+            received_at_location=purchase_order.delivery_location, recorded_by_user_id=people[data.PROCUREMENT].id,
             notes="Partial delivery" if received_quantities else "", created_at=at(received_date, 15),
         )
         receipt.lines = [
@@ -192,18 +192,18 @@ def _request(session: Session, people: dict[str, User], request_type: str, summa
 
 
 def load_change_requests(session: Session, people: dict[str, User]) -> None:
-    applied, analyst, manager = ChangeRequestStatus.APPLIED, data.ANALYST, data.MANAGER
+    applied, procurement, manager = ChangeRequestStatus.APPLIED, data.PROCUREMENT, data.MANAGER
 
     # ---- decided in the past
     narmada = data.supplier("SUP-007")
     _request(session, people, ChangeRequestType.UPDATE_SUPPLIER_STATUS, "Block Narmada Lubricants & Chemicals Pvt Ltd",
              "SUP-007", {"supplier_id": "SUP-007", "new_status": "blocked", "status_reason": narmada["status_reason"]},
-             analyst, at("2026-11-05", 10, 5), previous={"status": "active"},
+             procurement, at("2026-11-05", 10, 5), previous={"status": "active"},
              reason="GST portal shows the registration as cancelled.", citations=["ap-policy.pdf §AP-7.8"],
              decided_by=manager, decided_at=at("2026-11-05", 12, 30), status=applied, result_summary="SUP-007 blocked")
     _request(session, people, ChangeRequestType.UPDATE_PURCHASE_ORDER_STATUS,
              "PO-0919 (Narmada): OPEN → CANCELLED", "PO-0919",
-             {"po_number": "PO-0919", "new_status": "cancelled"}, analyst, at("2026-11-05", 10, 20),
+             {"po_number": "PO-0919", "new_status": "cancelled"}, procurement, at("2026-11-05", 10, 20),
              previous={"status": "open"}, reason=data.CANCELLED_PURCHASE_ORDER_NOTES["PO-0919"],
              citations=["ap-policy.pdf §AP-7.8"], decided_by=manager, decided_at=at("2026-11-05", 12, 35),
              status=applied, result_summary="PO-0919 cancelled")
@@ -225,11 +225,11 @@ def load_change_requests(session: Session, people: dict[str, User]) -> None:
                                  "notes": "Monthly fastener replenishment.",
                                  "lines": [{"item_code": line["item_code"], "quantity": str(line["quantity"]),
                                             "unit_price": str(line["unit_price"])} for line in lines]}},
-             analyst, at("2026-12-17", 11, 0), reason="Monthly fastener replenishment at contract prices.",
+             procurement, at("2026-12-17", 11, 0), reason="Monthly fastener replenishment at contract prices.",
              citations=["contract-ironclad.pdf §3.1"])
     new_supplier = dict(data.PENDING_NEW_SUPPLIER)
     _request(session, people, ChangeRequestType.CREATE_SUPPLIER, f"New supplier: {new_supplier['name']}",
-             new_supplier["id"], {"supplier": new_supplier}, data.SECOND_ANALYST, at("2026-12-16", 14, 20),
+             new_supplier["id"], {"supplier": new_supplier}, procurement, at("2026-12-16", 14, 20),
              reason="Second source for M8 fasteners; GST certificate, PAN and bank letter received.")
     for pending in data.PENDING_INVOICE_REQUESTS:
         facts = InvoiceFacts.from_values(pending["invoice"])
