@@ -4,11 +4,13 @@
 #   procure-to-pay      the mock company system (synthetic data): REST API on http://localhost:8000/api/v1, no screens
 #   procure-to-pay-mcp  its MCP server on http://localhost:8100/mcp, for Claude Code, VS Code and our agents
 #   procure-to-pay-agent  the agent page on http://localhost:8200 - the only screen people use (free models:
-#                         Groq, LM Studio): Acting as, Ask & upload, Approvals, Audit log
+#                         Groq, LM Studio): log in, dashboard, invoice cases, approvals, upload, ask
 #
 # Settings come from the .env file next to this one (copy .env.example to .env). Two keys are required:
 #   PROCURE_TO_PAY_MCP_KEY   the MCP server's key (look up and ask) - given to the agent; MCP clients send it
-#   PROCURE_TO_PAY_PAGE_KEY  the agent page's key (approve, audit log) - given to the agent page only
+#   PROCURE_TO_PAY_PAGE_KEY  the agent page's key (approve, case history) - given to the agent page only
+# and one password:
+#   PROCURE_TO_PAY_DEMO_PASSWORD  the one demo password every person logs in with (with their own username)
 # Without them "docker compose up" stops at once with a message; everything else has a safe default.
 
 name: procure-to-pay
@@ -42,6 +44,7 @@ services:
       PROCURE_TO_PAY_MCP_KEY: ${PROCURE_TO_PAY_MCP_KEY:?set PROCURE_TO_PAY_MCP_KEY in .env (see .env.example)}
       PROCURE_TO_PAY_PAGE_KEY: ${PROCURE_TO_PAY_PAGE_KEY:?set PROCURE_TO_PAY_PAGE_KEY in .env (see .env.example)}
       PROCURE_TO_PAY_DEMO_TODAY: ${PROCURE_TO_PAY_DEMO_TODAY:-}
+      PROCURE_TO_PAY_DEMO_PASSWORD: ${PROCURE_TO_PAY_DEMO_PASSWORD:?set PROCURE_TO_PAY_DEMO_PASSWORD in .env (see .env.example)}
     ports:
       - "8000:8000"
     depends_on:

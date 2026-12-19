@@ -131,7 +131,7 @@ def test_a_live_run_becomes_a_case_and_then_an_approved_invoice(client):
                                  ("intake", "read 1 page from the PDF text", {"lines": 3, "pages": 1}),
                                  ("intake", "maths proof passed", {"issues": []}),
                                  ("matching", "5 checks, 0 failed", {"po_number": "PO-1001", "failed": []}),
-                                 ("supervisor", "proposed: ready for approval", {"rule": "ap-policy.pdf §AP-7.1"})):
+                                 ("supervisor", "proposed: ready for approval", {"rule": "AP-7.1"})):  # as the real Supervisor writes it
         written = client.post("/api/v1/agent-steps", json={"agent": agent, "step": step, "details": details},
                               headers=page_headers(ANALYST, **{"X-Channel": "agent", "X-Run-Id": run}))
         assert written.status_code == 201, written.text
@@ -150,6 +150,8 @@ def test_a_live_run_becomes_a_case_and_then_an_approved_invoice(client):
         story[0].startswith("Invoice file uploaded by Analyst")
     assert any(text.startswith("Agent matched it to PO-1001: all 5 checks passed") for text in story)
     assert any(text.startswith("Sent for approval by Analyst") for text in story)
+    [proposed] = [line for line in waiting["history"] if line["text"] == "Agent proposed: Ready for approval"]
+    assert proposed["detail"] == "ap-policy.pdf §AP-7.1" and proposed["tone"] == "done"
 
     approved = client.post(f"/api/v1/requests/{request_id}/approve", json={"note": ""}, headers=page_headers(MANAGER))
     assert approved.status_code == 200, approved.text

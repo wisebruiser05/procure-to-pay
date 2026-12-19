@@ -40,8 +40,8 @@ def test_lm_studio_on_this_same_machine_works_directly_and_from_docker():
     for address in ("http://localhost:1234/v1", "http://127.0.0.1:1234/v1/"):
         assert AgentSettings.from_environment({**in_docker, "LM_STUDIO_BASE_URL": address}).lm_studio_url == \
             "http://host.docker.internal:1234/v1"
-    other_pc = {**in_docker, "LM_STUDIO_BASE_URL": "http://10.105.174.31:1234/v1"}
-    assert AgentSettings.from_environment(other_pc).lm_studio_url == "http://10.105.174.31:1234/v1"  # left alone
+    other_pc = {**in_docker, "LM_STUDIO_BASE_URL": "http://192.168.1.50:1234/v1"}
+    assert AgentSettings.from_environment(other_pc).lm_studio_url == "http://192.168.1.50:1234/v1"  # left alone
 
 
 def test_the_agent_reaches_the_company_only_through_mcp():

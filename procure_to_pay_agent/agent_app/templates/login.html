@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block body %}
+<div class="login-page">
+  <section class="login-side">
+    <div>
+      <div class="brand"><img src="/static/logo.svg" alt=""> Procure-to-Pay</div>
+      <h1>Accounts payable, checked before anyone pays.</h1>
+      <p>Acme Manufacturing Pvt Ltd · Pune</p>
+      <ul>
+        <li>Analysts upload supplier invoices; the agents read them and check them against the order, the goods
+            receipt, the contract and the AP policy.</li>
+        <li>Nothing changes until the Manager approves it on this page.</li>
+        <li>Every invoice has one case page with its full history.</li>
+      </ul>
+    </div>
+    <p class="small">Demo company and data. Each person logs in with their own username.</p>
+  </section>
+  <section class="login-form">
+    <form method="post" action="/login" class="card">
+      <h1>Log in</h1>
+      <p class="hint">Use your username, for example <b>asha.rao</b>, and the demo password.</p>
+      {% if message %}<p class="message error" role="alert">{{ message }}</p>{% endif %}
+      {% if note %}<p class="message note" role="status">{{ note }}</p>{% endif %}
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" maxlength="60" value="{{ username or '' }}" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" maxlength="200" required>
+      <button type="submit" class="primary">Log in</button>
+      <p class="note-line">The session ends after 60 minutes without use.</p>
+    </form>
+  </section>
+</div>
+{% endblock %}

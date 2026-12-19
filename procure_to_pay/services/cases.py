@@ -251,10 +251,10 @@ def dashboard(session: Session, actor: Actor) -> dict:
         awaiting = [order for order in open_orders if not order.goods_receipts]
         mine = [request for request in pending if request.requested_by_user_id == actor.user_id]
         blocked = session.scalar(select(func.count()).select_from(Supplier).where(Supplier.status == SupplierStatus.BLOCKED))
-        tiles = [_tile("Open orders", len(open_orders), "/purchasing/orders?status=open"),
-                 _tile("Awaiting delivery", len(awaiting), "/purchasing/orders?status=open", hint="no goods receipt yet"),
+        tiles = [_tile("Open orders", len(open_orders), "/purchasing?tab=orders&status=open"),
+                 _tile("Awaiting delivery", len(awaiting), "/purchasing?tab=orders&status=open", hint="no goods receipt yet"),
                  _tile("My requests waiting", len(mine), "/approvals"),
-                 _tile("Blocked suppliers", blocked, "/purchasing/suppliers?status=blocked")]
+                 _tile("Blocked suppliers", blocked, "/purchasing?status=blocked")]
 
     this_month = Counter()
     for invoice in session.scalars(select(Invoice).where(Invoice.invoice_date >= month_start)):

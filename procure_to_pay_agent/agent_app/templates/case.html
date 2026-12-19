@@ -1,0 +1,146 @@
+{% extends "layout.html" %}
+{% set invoice = case.invoice %}
+{% set title = invoice.invoice_number if invoice else "Request #" ~ case.request.request_id %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="/cases">Invoice cases</a> / {{ title }}</div>
+<div class="head">
+  <div>
+    <h1>{{ title }}</h1>
+    <div class="sub">
+      {% if invoice %}{{ case.supplier.name if case.supplier else invoice.supplier_id }} · invoice dated {{ invoice.invoice_date | day }}{% if invoice.po_number %} · {{ invoice.po_number }}{% endif %}
+      {% else %}{{ request_kinds.get(case.request.request_type, case.request.request_type) }} · {{ case.request.summary }}{% endif %}
+    </div>
+  </div>
+  <span class="chip {{ case.status | status_tone }}">{{ case.status | status_label }}</span>
+</div>
+
+{% if invoice %}
+<div class="trail">
+  {% for step in trail %}
+  <div class="step {{ 'done' if step.done else '' }} {{ 'now' if step.now else '' }}"><div class="dot">{{ "✓" if step.done else loop.index }}</div>
+    <div><b>{{ step.name }}</b>{{ step.words }}</div></div>
+  {% endfor %}
+</div>
+
+<div class="facts">
+  <div class="fact"><span>Amount</span><b>{{ invoice.total_amount | rupees }}</b>
+    <small>incl. GST {{ ((invoice.cgst_amount | float) + (invoice.sgst_amount | float) + (invoice.igst_amount | float)) | rupees }}</small></div>
+  <div class="fact"><span>Purchase order</span>
+    {% if case.purchase_order %}<b><a href="/purchasing/orders/{{ case.purchase_order.po_number }}">{{ case.purchase_order.po_number }}</a></b>
+      <small>ordered {{ case.purchase_order.order_date | day }} · {{ case.purchase_order.status | status_label }}</small>
+    {% else %}<b>{{ invoice.po_number or "None" }}</b><small>not found in the system</small>{% endif %}</div>
+  <div class="fact"><span>Goods receipt</span>
+    {% if case.goods_receipts %}<b>{{ case.goods_receipts | map(attribute="grn_number") | join(", ") }}</b>
+      <small>received {{ case.goods_receipts[-1].received_date | day }}</small>
+    {% else %}<b>None yet</b><small>goods not recorded as received</small>{% endif %}</div>
+  <div class="fact"><span>Payment terms</span>
+    <b>{{ case.supplier.payment_terms_days if case.supplier else "—" }} days</b><small>from the supplier contract</small></div>
+</div>
+{% endif %}
+
+<div class="cols">
+  <div>
+    {% if invoice %}
+    <div class="card">
+      <h2>Invoice lines</h2>
+      <table>
+        <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+        {% for line in invoice.lines %}
+          <tr><td>{{ line.description }} <span class="muted small">{{ line.item_code }}</span></td><td class="num">{{ line.quantity }}</td>
+            <td class="num">{{ line.unit_price | rupees }}</td><td class="num">{{ line.line_total | rupees }}</td></tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr><td colspan="3" class="num">Taxable value</td><td class="num">{{ invoice.subtotal | rupees }}</td></tr>
+          {% if (invoice.igst_amount | float) > 0 %}
+          <tr><td colspan="3" class="num">IGST</td><td class="num">{{ invoice.igst_amount | rupees }}</td></tr>
+          {% else %}
+          <tr><td colspan="3" class="num">CGST + SGST</td><td class="num">{{ ((invoice.cgst_amount | float) + (invoice.sgst_amount | float)) | rupees }}</td></tr>
+          {% endif %}
+          <tr><td colspan="3" class="num">Total</td><td class="num">{{ invoice.total_amount | rupees }}</td></tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Checks</h2>
+      {% for check in case.checks %}
+      <div class="check {{ 'passed' if check.passed else 'failed' }}"><span class="mark">{{ "✓" if check.passed else "✗" }}</span>
+        <div>{{ check.name }}
+          {% for problem in check.problems %}<span class="problem">{{ problem }}</span>{% else %}<small>passed</small>{% endfor %}</div>
+        <div class="cites">{% for citation in check.citations %}<span class="cite">{{ citation }}</span>{% endfor %}</div></div>
+      {% else %}<p class="hint">No checks were recorded for this invoice.</p>{% endfor %}
+    </div>
+
+    {% if case.purchase_order %}
+    <div class="card">
+      <div class="card-head"><h2>Ordered, received and invoiced on {{ case.purchase_order.po_number }}</h2>
+        <a class="small" href="/purchasing/orders/{{ case.purchase_order.po_number }}">Open the order →</a></div>
+      <table>
+        <thead><tr><th>Item</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Invoiced</th><th class="num">PO price</th></tr></thead>
+        <tbody>
+        {% for line in case.purchase_order.lines %}
+          <tr><td>{{ line.description }}</td><td class="num">{{ line.quantity }}</td><td class="num">{{ line.received }}</td>
+            <td class="num">{{ line.invoiced }}</td><td class="num">{{ line.unit_price | rupees }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="card">
+      <h2>What was asked</h2>
+      <p>{{ case.request.summary }}</p>
+      {% if case.request.reason %}<p class="hint">{{ case.request.reason }}</p>{% endif %}
+      {% for citation in case.request.policy_citations or [] %}<span class="cite">{{ citation }}</span>{% endfor %}
+      {% if case.request.result_summary %}<p class="note-line">Result: {{ case.request.result_summary }}</p>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div>
+    {% if case.pending_request %}
+    <div class="card decide">
+      {% if may_decide %}
+      <h2>Your decision</h2>
+      <p>Request #{{ case.pending_request.request_id }} · {{ decision.effect }}</p>
+      <form method="post" action="/approvals/{{ case.pending_request.request_id }}/approve">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/cases/{{ case.case_key }}">
+        <button type="submit" class="primary wide">{{ decision.button }}</button></form>
+      <form method="post" action="/approvals/{{ case.pending_request.request_id }}/reject">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/cases/{{ case.case_key }}">
+        <textarea name="note" rows="2" maxlength="1000" placeholder="Reason for rejecting (required)" aria-label="Reason for rejecting"></textarea>
+        <button type="submit" class="wide">Reject with this reason</button></form>
+      {% else %}
+      <h2>Waiting for the Manager</h2>
+      <p>Request #{{ case.pending_request.request_id }} was sent on {{ case.pending_request.requested_at | when }}.
+         Only the Manager can approve or reject it; the agent cannot approve anything.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% set why = invoice.status_reason if invoice and invoice.status_reason else (case.requests[0].reason if case.requests else "") %}
+    {% if why or case.decision_note %}
+    <div class="card">
+      <h2>Why this status</h2>
+      {% if why %}<p>{{ why }}</p>{% endif %}
+      {% if case.decision_note %}<p class="note-line"><b>Manager's note:</b> {{ case.decision_note }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h2>Case history</h2>
+      <ul class="timeline">
+        {% for line in case.history %}
+        <li class="{{ line.tone }}"><time>{{ line.at | when }}</time>{{ line.text }}
+          {% if line.detail %}<span class="detail">{{ line.detail }}</span>{% endif %}</li>
+        {% else %}<li>No history was recorded for this case.</li>{% endfor %}
+      </ul>
+      <p class="note-line">Each line comes from the system's own record of what happened. People are shown by role,
+         initials and employee code only.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

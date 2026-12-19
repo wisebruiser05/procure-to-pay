@@ -1,0 +1,43 @@
+{% extends "layout.html" %}
+{% block title %}{{ order.po_number }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="/purchasing?tab=orders">Purchase orders</a> / {{ order.po_number }}</div>
+<div class="head">
+  <div><h1>{{ order.po_number }}</h1>
+    <div class="sub"><a href="/purchasing/suppliers/{{ order.supplier_id }}">{{ order.supplier_name }}</a> · ordered {{ order.order_date | day }}
+      · delivery to {{ order.delivery_location }}{% if order.expected_delivery_date %} by {{ order.expected_delivery_date | day }}{% endif %}</div></div>
+  <span class="chip {{ order.status | status_tone }}">{{ order.status | status_label }}</span>
+</div>
+{% if order.notes %}<p class="hint">{{ order.notes }}</p>{% endif %}
+
+<div class="cols">
+  <div class="card">
+    <h2>Lines: ordered, received and invoiced</h2>
+    <table>
+      <thead><tr><th>#</th><th>Item</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Invoiced</th><th class="num">Unit price</th><th class="num">Line total</th></tr></thead>
+      <tbody>{% for line in order.lines %}
+        <tr><td>{{ line.line_number }}</td><td>{{ line.description }} <span class="muted small">{{ line.item_code }}</span></td>
+          <td class="num">{{ line.quantity }}</td><td class="num">{{ line.received }}</td><td class="num">{{ line.invoiced }}</td>
+          <td class="num">{{ line.unit_price | rupees }}</td><td class="num">{{ line.line_total | rupees }}</td></tr>
+      {% endfor %}</tbody>
+      <tfoot><tr><td colspan="6" class="num">Value before tax</td><td class="num">{{ order.total_before_tax | rupees }}</td></tr></tfoot>
+    </table>
+  </div>
+  <div>
+    <div class="card">
+      <h2>Goods receipts</h2>
+      {% for receipt in receipts %}
+      <p><b>{{ receipt.grn_number }}</b> · {{ receipt.received_date | day }} at {{ receipt.received_at_location }}<br>
+        <span class="small muted">{% for line in receipt.lines %}{{ line.item_code }} × {{ line.quantity_received }}{% if not loop.last %}, {% endif %}{% endfor %}</span></p>
+      {% else %}<p class="hint">Nothing received yet. Invoices for this order are held until the goods arrive (ap-policy.pdf §AP-3.2).</p>{% endfor %}
+    </div>
+    <div class="card">
+      <h2>Invoice cases</h2>
+      <table><tbody>{% for row in cases.results %}
+        <tr><td><a href="/cases/{{ row.case_key }}">{{ row.invoice_number }}</a></td><td class="num">{{ row.total_amount | rupees }}</td>
+          <td><span class="chip small {{ row.status | status_tone }}">{{ row.status | status_label }}</span></td></tr>
+      {% else %}<tr><td class="hint">No invoices yet.</td></tr>{% endfor %}</tbody></table>
+    </div>
+  </div>
+</div>
+{% endblock %}

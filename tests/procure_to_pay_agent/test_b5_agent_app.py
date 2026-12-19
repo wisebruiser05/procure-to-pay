@@ -1,6 +1,7 @@
-"""The agent page (http://localhost:8200), driven like a browser, against the real application and MCP server
-running inside the test. The models are scripted stand-ins. Level 3: "Acting as" instead of signing in,
-and the page's own Approvals and Audit log views - the only place a Manager approves."""
+"""The agent app (http://localhost:8200), driven like a browser, against the real application and MCP server
+running inside the test. The models are scripted stand-ins. People log in with their username and the demo
+password; the role decides the menu. Every invoice is a case page with its masked history, and only the
+Manager approves, on the page."""
 
 import base64
 import json
@@ -17,19 +18,12 @@ from procure_to_pay.database.connection import database_session
 from procure_to_pay.database.tables import AuditEvent, ChangeRequest, Invoice
 from procure_to_pay.main import create_application
 from procure_to_pay.seed_data import company_data as data
+from procure_to_pay_agent import agent_app as agent_app_module
 from procure_to_pay_agent.agent_app import create_agent_app
 from procure_to_pay_agent.agent_app.connections import Connections
 from procure_to_pay_agent.settings import AgentSettings
 from procure_to_pay_mcp.run_mcp_server import McpServerSettings, build_http_app
-from tests.procure_to_pay.conftest import (
-    ANALYST,
-    MANAGER,
-    PROCUREMENT,
-    SECOND_ANALYST,
-    TEST_MCP_KEY,
-    TEST_PAGE_KEY,
-    mcp_headers,
-)
+from tests.procure_to_pay.conftest import TEST_DEMO_PASSWORD, TEST_MCP_KEY, TEST_PAGE_KEY, mcp_headers
 from tests.procure_to_pay_agent.stand_ins import ScriptedChatModel, look_up
 from tests.procure_to_pay_agent.test_b3_intake import reading_json
 
@@ -37,6 +31,7 @@ INVOICES = Path(__file__).resolve().parents[2] / "fixtures" / "invoices"
 SCENARIO = {name: scenario["invoice"] for name, scenario in data.SCENARIOS.items()}
 EXPLANATION = json.dumps({"summary": "20 boxes of nuts have not arrived yet.", "next_steps": ["Wait for the rest."],
                           "citations": ["ap-policy.pdf §AP-4.2"]})
+ASHA, VIKRAM, RAVI, NEHA = "asha.rao", "vikram.joshi", "ravi.shah", "neha.kulkarni"
 
 
 @pytest.fixture(scope="module")
@@ -69,13 +64,13 @@ def csrf(page_text: str) -> str:
     return re.search(r'name="csrf" value="([^"]+)"', page_text).group(1)
 
 
-def act_as(client, employee_code=ANALYST):
-    token = csrf(client.get("/").text)
-    return client.post("/acting-as", data={"employee_code": employee_code, "csrf": token})
+def log_in(client, username=ASHA, password=TEST_DEMO_PASSWORD):
+    form = client.get("/login")
+    return client.post("/login", data={"username": username, "password": password, "csrf": csrf(form.text)})
 
 
 def submit(client, question="", file_name=None):
-    token = csrf(client.get("/").text)
+    token = csrf(client.get("/upload" if file_name else "/ask").text)
     files = {"invoice": (file_name, (INVOICES / file_name).read_bytes(), "application/pdf")} if file_name else \
         {"invoice": ("", b"", "application/octet-stream")}
     return client.post("/runs", data={"question": question, "csrf": token}, files=files)
@@ -92,7 +87,7 @@ def requests_of(run_id: str) -> list:
 
 def send_s1(client) -> ChangeRequest:
     """An Analyst uploads the clean invoice S1 and sends it for approval; returns the waiting request."""
-    act_as(client, ANALYST)
+    log_in(client, ASHA)
     shown = submit(client, file_name="S1_clean_match.pdf")
     assert "Ready for approval" in shown.text, shown.text
     client.post(f"/runs/{run_id_of(shown)}/send", data={"csrf": csrf(shown.text)})
@@ -100,7 +95,7 @@ def send_s1(client) -> ChangeRequest:
     return request
 
 
-# --------------------------------------------------------------------------- the simple UI rules (G-*)
+# --------------------------------------------------------------------------- logging in (L-5)
 
 def test_agent_app_health(application):
     client, _ = agent_page(application)
@@ -108,48 +103,139 @@ def test_agent_app_health(application):
         assert client.get("/health").json() == {"status": "ok"}
 
 
-def test_the_page_asks_who_you_are_acting_as_first(application):
+def test_every_page_needs_a_login_first(application):
     client, model = agent_page(application)
     with client:
-        first = client.get("/")
-        assert first.status_code == 200 and "Who are you acting as?" in first.text
-        for person in ("Neha Kulkarni · Procurement", "Asha Rao · Analyst", "Vikram Joshi · Analyst",
-                       "Ravi Shah · Manager"):
-            assert person in first.text, person
-        refused = client.post("/runs", data={"question": "Which suppliers are blocked?", "csrf": csrf(first.text)},
-                              files={"invoice": ("", b"", "application/octet-stream")})
-        assert "Choose who you are acting as first" in refused.text and model.received == []
-        nobody = client.post("/acting-as", data={"employee_code": "EMP-999", "csrf": csrf(first.text)})
-        assert nobody.status_code == 400 and "Choose one of the people" in nobody.text
+        for page in ("/", "/cases", "/approvals", "/upload", "/ask", "/purchasing", "/cases/invoice-1"):
+            answer = client.get(page, follow_redirects=False)
+            assert answer.status_code == 303 and answer.headers["location"] == "/login", page
+        form = client.get("/login")
+        assert form.status_code == 200 and 'name="username"' in form.text and 'type="password"' in form.text
+        refused = client.post("/runs", data={"question": "Which suppliers are blocked?", "csrf": csrf(form.text)},
+                              files={"invoice": ("", b"", "application/octet-stream")}, follow_redirects=False)
+        assert refused.status_code == 303 and model.received == []
 
 
-def test_the_page_is_server_rendered_with_three_views(application):
+def test_logging_in_opens_the_dashboard_for_that_person(application):
     client, _ = agent_page(application)
     with client:
-        page = act_as(client)
-        assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
-        html = page.text
-        for part in ('<form', 'name="question"', 'type="file"', 'name="invoice"', ">Submit<",
-                     "You are now acting as Asha Rao (Analyst).", 'href="/approvals"', 'href="/audit-log"'):
-            assert part in html, part
-        assert "<script" not in html  # no frontend framework: plain HTML from FastAPI templates
+        wrong = log_in(client, ASHA, "not-the-password")
+        assert wrong.status_code == 401 and "Wrong username or password." in wrong.text
+        page = log_in(client, ASHA)
+        assert page.status_code == 200 and page.url.path == "/"
+        assert "Asha Rao" in page.text and "Analyst" in page.text and "Log out" in page.text
+        assert "Acting as" not in page.text
 
+
+def test_logging_out_ends_the_session(application):
+    client, _ = agent_page(application)
+    with client:
+        page = log_in(client, RAVI)
+        out = client.post("/logout", data={"csrf": csrf(page.text)})
+        assert out.url.path == "/login" and "You have logged out." in out.text
+        assert client.get("/", follow_redirects=False).headers["location"] == "/login"
+
+
+def test_the_session_ends_after_60_minutes_without_use(application, monkeypatch):
+    client, _ = agent_page(application)
+    with client:
+        log_in(client, RAVI)
+        assert client.get("/", follow_redirects=False).status_code == 200
+        later = agent_app_module.clock() + 61 * 60
+        monkeypatch.setattr(agent_app_module, "clock", lambda: later)
+        expired = client.get("/")
+        assert expired.url.path == "/login" and "Your session ended after 60 minutes without use" in expired.text
+
+
+@pytest.mark.parametrize("username, menu, hidden", [
+    (ASHA, ["Dashboard", "Invoice cases", "Approvals", "Upload an invoice", "Ask a question", "Suppliers &amp; orders"], []),
+    (RAVI, ["Dashboard", "Invoice cases", "Approvals", "Ask a question", "Suppliers &amp; orders"], ["Upload an invoice"]),
+    (NEHA, ["Dashboard", "Invoice cases", "Approvals", "Ask a question", "Suppliers &amp; orders"], ["Upload an invoice"]),
+])
+def test_the_menu_follows_the_role(application, username, menu, hidden):
+    client, _ = agent_page(application)
+    with client:
+        page = log_in(client, username)
+        side = page.text[page.text.index('<aside'):page.text.index('</aside>')]
+        for entry in menu:
+            assert entry in side, entry
+        for entry in hidden:
+            assert entry not in side, entry
+        assert "<script" not in page.text  # no frontend framework: plain HTML from FastAPI templates
+
+
+def test_the_dashboard_shows_four_figures_for_the_role(application):
+    client, _ = agent_page(application)
+    with client:
+        manager = log_in(client, RAVI).text
+        for label in ("Waiting for me", "On hold", "Approved this month", "Exceptions", "Recent cases",
+                      "Invoice value this month"):
+            assert label in manager, label
+    client, _ = agent_page(application)
+    with client:
+        buyer = log_in(client, NEHA).text
+        for label in ("Open orders", "Awaiting delivery", "My requests waiting", "Blocked suppliers"):
+            assert label in buyer, label
+
+
+# --------------------------------------------------------------------------- invoice cases
+
+def test_the_case_list_searches_filters_and_pages(application):
+    client, _ = agent_page(application)
+    with client:
+        log_in(client, RAVI)
+        listing = client.get("/cases")
+        assert listing.status_code == 200 and listing.text.count('class="case-row"') == 25 and "Next →" in listing.text
+        on_hold = client.get("/cases", params={"status": "on_hold"})
+        assert "GFP-INV-3301" in on_hold.text and "Approved</span>" not in on_hold.text
+        found = client.get("/cases", params={"text": "GFP-INV-3301"})
+        assert found.text.count('class="case-row"') == 1
+        assert "month as YYYY-MM" in client.get("/cases", params={"month": "Dec"}).text
+
+
+def test_a_case_page_tells_the_story_with_names_masked(application):
+    client, _ = agent_page(application)
+    with client:
+        log_in(client, RAVI)
+        number = data.SHOWCASE["released_after_goods_arrived"]
+        listing = client.get("/cases", params={"text": number})
+        link = re.search(r'href="(/cases/invoice-\d+)"', listing.text).group(1)
+        page = client.get(link)
+        html = page.text
+        for part in (number, "Case history", "Invoice file uploaded by Analyst", "Agent proposed: On hold",
+                     "Goods receipt", "Approved for payment by Manager", "Checks", "ap-policy.pdf §AP-"):
+            assert part in html, part
+        for name in ["Asha Rao", "Ravi Shah", "Neha Kulkarni", "Arvind Menon", "Prakash Gaikwad"]:
+            assert name not in html[html.index("Case history"):], name
+        assert "/api/v1" not in html and "Audit log" not in html
+        assert client.get("/cases/invoice-999999").status_code == 404
+
+
+def test_old_pages_are_gone(application):
+    client, _ = agent_page(application)
+    with client:
+        log_in(client, RAVI)
+        assert client.get("/audit-log").status_code == 404
+        assert client.post("/acting-as", data={"employee_code": "EMP-104"}).status_code in (404, 405)
+
+
+# --------------------------------------------------------------------------- the agent: questions and uploads
 
 def test_a_question_is_answered_below_the_form(application):
     answer = "GFP-INV-3301 is on hold because no goods receipt exists yet for PO-1010."
     client, model = agent_page(application, '{"in_scope": true}', look_up("search_invoices", text="GFP-INV-3301"), answer)
     with client:
-        act_as(client, MANAGER)  # every role may ask questions
+        log_in(client, RAVI)  # every role may ask questions
         page = submit(client, "Why is GFP-INV-3301 on hold?")
         html = page.text
         assert answer in html and html.index('name="question"') < html.index(answer)  # below the form, same page
-        assert "Why is GFP-INV-3301 on hold?" in html and "scope-check" in html  # the question and the steps
+        assert "Why is GFP-INV-3301 on hold?" in html and "Your recent questions" in html
 
 
 def test_an_empty_box_shows_a_message_and_calls_no_agent(application):
     client, model = agent_page(application)
     with client:
-        act_as(client)
+        log_in(client)
         page = submit(client, "   ")
         assert "Type a question or choose an invoice file first." in page.text and model.received == []
 
@@ -157,20 +243,24 @@ def test_an_empty_box_shows_a_message_and_calls_no_agent(application):
 def test_errors_show_as_a_readable_message_on_the_page(application):
     client, _ = agent_page(application, text_model=ScriptedChatModel(ConnectionError("refused")))
     with client:
-        act_as(client)
+        log_in(client)
         page = submit(client, "Which suppliers are blocked?")
         assert page.status_code == 200 and "Could not reach the model" in page.text and "Traceback" not in page.text
         missing = client.get("/runs/run-does-not-exist")
         assert missing.status_code == 404 and "This run is no longer available" in missing.text
 
 
-@pytest.mark.parametrize("person", [PROCUREMENT, MANAGER])
-def test_only_analysts_upload_invoices(application, person):
+@pytest.mark.parametrize("username", [NEHA, RAVI])
+def test_only_analysts_upload_invoices(application, username):
     client, model = agent_page(application)
     with client:
-        page = act_as(client, person)
+        log_in(client, username)
+        page = client.get("/upload")
         assert 'type="file"' not in page.text and "Only Analysts upload invoices" in page.text
-        refused = submit(client, file_name="S1_clean_match.pdf")
+        token = csrf(page.text)
+        refused = client.post("/runs", data={"question": "", "csrf": token},
+                              files={"invoice": ("S1_clean_match.pdf", (INVOICES / "S1_clean_match.pdf").read_bytes(),
+                                                 "application/pdf")})
         assert refused.status_code == 403 and "Only Analysts upload invoices" in refused.text
         assert model.received == []
 
@@ -178,13 +268,13 @@ def test_only_analysts_upload_invoices(application, person):
 def test_a_refused_file_is_shown_and_written_to_the_audit_log(application):
     client, model = agent_page(application)
     with client:
-        act_as(client)
+        log_in(client)
         page = submit(client, file_name="X2_program_file.py")
         assert "Only PDF, JPEG and PNG invoices can be read" in page.text and model.received == []
     with database_session() as session:
         steps = [(event.agent_name, event.action, event.outcome, event.actor_employee_code) for event in session.scalars(
             select(AuditEvent).where(AuditEvent.run_id == run_id_of(page), AuditEvent.event_type == "agent_step"))]
-    assert steps == [("supervisor", "file refused", "refused", ANALYST)]
+    assert steps == [("supervisor", "file refused", "refused", "EMP-102")]
 
 
 # --------------------------------------------------------------------------- human approval (L-2, AC5)
@@ -193,7 +283,7 @@ def test_nothing_is_sent_until_the_analyst_clicks_send(application):
     client, _ = agent_page(application, reading_json(SCENARIO["S7_qty_short_vs_grn"]), EXPLANATION,
                            reading_json(SCENARIO["S6_maths_error"]))
     with client:
-        act_as(client)
+        log_in(client)
         shown = submit(client, file_name="S7_qty_short_vs_grn.pdf")
         run_id = run_id_of(shown)
         assert "On hold" in shown.text and "Send for approval" in shown.text and "Discard" in shown.text
@@ -203,42 +293,46 @@ def test_nothing_is_sent_until_the_analyst_clicks_send(application):
         assert requests_of(run_id) == []  # a proposal is only shown
         sent = client.post(f"/runs/{run_id}/send", data={"csrf": csrf(shown.text)})
         [request] = requests_of(run_id)
-        assert f"Request #{request.id} sent" in sent.text and f"/approvals#request-{request.id}" in sent.text
+        assert sent.url.path == f"/cases/request-{request.id}" and f"Sent for approval as request #{request.id}" in sent.text
         assert (request.status, request.requested_via_channel, request.agent_name) == ("pending", "agent", "supervisor")
-        assert "Send for approval" not in sent.text  # sent once only
+        assert "Invoice file uploaded by Analyst" in sent.text  # the case already has its history
         client.post(f"/runs/{run_id}/send", data={"csrf": csrf(shown.text)})  # a second click changes nothing
         assert len(requests_of(run_id)) == 1
 
         other = submit(client, file_name="S6_maths_error.pdf")
         discarded = client.post(f"/runs/{run_id_of(other)}/discard", data={"csrf": csrf(other.text)})
-        assert "Discarded" in discarded.text and requests_of(run_id_of(other)) == []
+        assert "Discarded. Nothing was sent." in discarded.text and requests_of(run_id_of(other)) == []
         assert client.get(f"/runs/{run_id_of(other)}").status_code == 404
 
 
-def test_ac5_only_the_manager_on_the_page_approves_and_it_is_audited(application):
+def test_ac5_only_the_manager_approves_from_the_case_page_and_it_is_audited(application):
     client, _ = agent_page(application, reading_json(SCENARIO["S1_clean_match"]))
     with client:
         request = send_s1(client)
+        case_page = f"/cases/request-{request.id}"
         approve = f"/approvals/{request.id}/approve"
 
         # the MCP key - and so every AI agent - is refused, even acting as the Manager
         refused = TestClient(application).post(f"/api/v1/requests/{request.id}/approve", json={},
-                                               headers=mcp_headers(MANAGER))
+                                               headers=mcp_headers("EMP-104"))
         assert refused.status_code == 403
 
-        # an Analyst on the page sees the request but has no buttons, and a forged click is refused
-        queue = client.get("/approvals")
-        assert f'id="request-{request.id}"' in queue.text and approve not in queue.text
-        act_as(client, SECOND_ANALYST)
-        forged = client.post(approve, data={"csrf": csrf(client.get("/approvals").text)})
+        # an Analyst sees the case but no decision buttons, and a forged click is refused
+        seen = client.get(case_page)
+        assert "BOS-INV-2041" in seen.text and approve not in seen.text and "Waiting for the Manager" in seen.text
+        client.post("/logout", data={"csrf": csrf(seen.text)})
+        log_in(client, VIKRAM)
+        forged = client.post(approve, data={"csrf": csrf(client.get("/approvals").text), "back": case_page})
         assert "Only a Manager may approve" in forged.text
 
-        # the Manager approves on the page: the invoice is APPROVED, with an audit line by the Manager
-        act_as(client, MANAGER)
-        queue = client.get("/approvals")
-        assert approve in queue.text and "Approve" in queue.text
-        done = client.post(approve, data={"csrf": csrf(queue.text)})
-        assert f"Request #{request.id} approved" in done.text and "APPROVED" in done.text
+        # the Manager approves on the case page: the invoice is APPROVED, with an audit line by the Manager
+        client.post("/logout", data={"csrf": csrf(forged.text)})
+        log_in(client, RAVI)
+        page = client.get(case_page)
+        assert approve in page.text and "Approve for payment" in page.text
+        done = client.post(approve, data={"csrf": csrf(page.text), "back": case_page})
+        assert done.url.path.startswith("/cases/invoice-") and "approved" in done.text.lower()
+        assert "Approved for payment by Manager R••• S••• (EMP-104)" in done.text
     with database_session() as session:
         invoice = session.scalar(select(Invoice).where(Invoice.invoice_number == "BOS-INV-2041"))
         assert invoice.status == "approved"
@@ -251,7 +345,7 @@ def test_ac5_only_the_manager_on_the_page_approves_and_it_is_audited(application
 def test_the_manager_rejects_with_a_reason(application):
     client, _ = agent_page(application)
     with client:
-        act_as(client, MANAGER)
+        log_in(client, RAVI)
         queue = client.get("/approvals")
         request_id = int(re.search(r'id="request-(\d+)"', queue.text).group(1))
         without = client.post(f"/approvals/{request_id}/reject", data={"csrf": csrf(queue.text), "note": " "})
@@ -262,23 +356,25 @@ def test_the_manager_rejects_with_a_reason(application):
         assert f'id="request-{request_id}"' not in rejected.text and "Wrong PO quoted" in rejected.text
 
 
-def test_the_audit_log_view_shows_one_run_masked_and_in_pages(application):
-    client, _ = agent_page(application, reading_json(SCENARIO["S7_qty_short_vs_grn"]), EXPLANATION)
+# --------------------------------------------------------------------------- suppliers and orders
+
+def test_suppliers_orders_and_receipts_can_be_browsed(application):
+    client, _ = agent_page(application)
     with client:
-        act_as(client)
-        shown = submit(client, file_name="S7_qty_short_vs_grn.pdf")
-        run_id = run_id_of(shown)
-        log = client.get("/audit-log", params={"run_id": run_id})
-        assert log.status_code == 200 and run_id in log.text
-        for step in ("file accepted", "matching", "proposed: on hold"):
-            assert step in log.text, step
-        rows = re.findall(r'<tr class="\w+">', log.text)
-        shown_runs = re.findall(r'<a href="/audit-log\?run_id=([^"]+)">', log.text)
-        assert rows and shown_runs == [run_id] * len(rows)  # only this run's lines, each with its run id
-        everything = client.get("/audit-log")
-        assert "page 1 of" in everything.text and "Older →" in everything.text  # 50 lines a page
-        assert "page 2 of" in client.get("/audit-log", params={"page": 2}).text
-        assert "Kavya Menon" not in everything.text  # personal data stays masked
+        log_in(client, NEHA)
+        suppliers = client.get("/purchasing")
+        assert "Shivneri Corrugated Boxes LLP" in suppliers.text and "Blocked" in suppliers.text
+        supplier = client.get("/purchasing/suppliers/SUP-014")
+        assert "Ganga Industrial Chemicals Pvt Ltd" in supplier.text and "suspended" in supplier.text
+        assert "Alok Srivastava" not in supplier.text  # contact details are not needed on these pages
+        orders = client.get("/purchasing", params={"tab": "orders", "status": "open"})
+        assert "PO-1011" not in orders.text and "PO-1010" in orders.text
+        order = client.get("/purchasing/orders/PO-1006")
+        assert "GRN-5006" in order.text and "Received" in order.text
+        receipts = client.get("/purchasing", params={"tab": "receipts"})
+        assert "GRN-" in receipts.text
+        blocked = client.get("/cases/request-1")
+        assert blocked.status_code == 200
 
 
 # --------------------------------------------------------------------------- safety of the page itself
@@ -286,18 +382,19 @@ def test_the_audit_log_view_shows_one_run_masked_and_in_pages(application):
 def test_forms_need_the_csrf_token_and_no_key_reaches_the_browser(application):
     client, model = agent_page(application)
     with client:
-        cookie_rules = client.get("/").headers["set-cookie"].lower()
+        cookie_rules = client.get("/login").headers["set-cookie"].lower()
         assert "httponly" in cookie_rules and "samesite=strict" in cookie_rules
-        page = act_as(client)
+        no_token = client.post("/login", data={"username": ASHA, "password": TEST_DEMO_PASSWORD})
+        assert no_token.status_code == 403
+        page = log_in(client)
         forged = client.post("/runs", data={"question": "Which suppliers are blocked?"},
                              files={"invoice": ("", b"", "application/octet-stream")})
         assert forged.status_code == 403 and model.received == []
-        assert client.post("/acting-as", data={"employee_code": MANAGER}).status_code == 403
+        assert client.post("/logout", data={}).status_code == 403
         cookie = client.cookies.get("agent_session")
         decoded = base64.b64decode(cookie.split(".")[0] + "==").decode(errors="ignore")
-        for key in (TEST_MCP_KEY, TEST_PAGE_KEY):
-            assert key not in page.text and key not in decoded
-
+        for secret in (TEST_MCP_KEY, TEST_PAGE_KEY, TEST_DEMO_PASSWORD):
+            assert secret not in page.text and secret not in decoded
 
 def test_each_key_goes_only_where_it_belongs():
     """The agents use the MCP key (look up and ask); only the page itself uses the page key."""
@@ -306,10 +403,10 @@ def test_each_key_goes_only_where_it_belongs():
     settings = AgentSettings.from_environment({"PROCURE_TO_PAY_MCP_KEY": TEST_MCP_KEY,
                                                "PROCURE_TO_PAY_PAGE_KEY": TEST_PAGE_KEY})
     connections = Connections()
-    company = connections.company(settings, ANALYST, "run-keys", RunBudget(RunLimits()))
-    assert company.headers("matching") == {"Authorization": f"Bearer {TEST_MCP_KEY}", "X-Acting-As": ANALYST,
+    company = connections.company(settings, "EMP-102", "run-keys", RunBudget(RunLimits()))
+    assert company.headers("matching") == {"Authorization": f"Bearer {TEST_MCP_KEY}", "X-Acting-As": "EMP-102",
                                            "X-Channel": "agent", "X-Run-Id": "run-keys", "X-Agent-Name": "matching"}
-    recorder = connections.recorder(settings, ANALYST, "run-keys")
+    recorder = connections.recorder(settings, "EMP-102", "run-keys")
     assert recorder.headers["Authorization"] == f"Bearer {TEST_PAGE_KEY}" and recorder.headers["X-Channel"] == "agent"
 
 

@@ -1,0 +1,46 @@
+{% extends "layout.html" %}
+{% block title %}{{ supplier.name }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="/purchasing">Suppliers &amp; orders</a> / {{ supplier.supplier_id }}</div>
+<div class="head">
+  <div><h1>{{ supplier.name }}</h1><div class="sub">{{ supplier.state }} · GSTIN {{ supplier.gstin }} · PAN {{ supplier.pan }}</div></div>
+  <span class="chip {{ supplier.status | status_tone }}">{{ supplier.status | status_label }}</span>
+</div>
+{% if supplier.status_reason %}<p class="message {{ 'error' if supplier.status == 'blocked' else 'note' }}">{{ supplier.status_reason }}</p>{% endif %}
+
+<div class="facts">
+  <div class="fact"><span>Payment terms</span><b>{{ supplier.payment_terms_days }} days</b><small>from the invoice date</small></div>
+  <div class="fact"><span>Open orders</span><b>{{ supplier.open_purchase_orders }}</b><small>waiting for goods or invoices</small></div>
+  <div class="fact"><span>Contract items</span><b>{{ supplier["items"] | length }}</b><small>agreed prices</small></div>
+  <div class="fact"><span>Contract</span><b>{{ supplier.contract_document or "—" }}</b><small>prices the agent checks against</small></div>
+</div>
+
+<div class="cols">
+  <div class="card">
+    <h2>Contract items and agreed prices</h2>
+    <table>
+      <thead><tr><th>Item</th><th>HSN</th><th class="num">GST</th><th class="num">Agreed price</th></tr></thead>
+      <tbody>{% for item in supplier["items"] %}
+        <tr><td>{{ item.description }} <span class="muted small">{{ item.item_code }} · {{ item.unit }}</span></td><td>{{ item.hsn_code }}</td>
+          <td class="num">{{ item.gst_rate_percent | float | round(0) | int }}%</td><td class="num">{{ item.agreed_unit_price | rupees }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+  <div>
+    <div class="card">
+      <h2>Latest orders</h2>
+      <table><tbody>{% for row in orders.results %}
+        <tr><td><a href="/purchasing/orders/{{ row.po_number }}">{{ row.po_number }}</a></td><td class="nowrap">{{ row.order_date | day }}</td>
+          <td class="num">{{ row.total_before_tax | rupees }}</td><td><span class="chip small {{ row.status | status_tone }}">{{ row.status | status_label }}</span></td></tr>
+      {% else %}<tr><td class="hint">No orders.</td></tr>{% endfor %}</tbody></table>
+    </div>
+    <div class="card">
+      <h2>Latest invoice cases</h2>
+      <table><tbody>{% for row in cases.results %}
+        <tr><td><a href="/cases/{{ row.case_key }}">{{ row.invoice_number }}</a></td><td class="num">{{ row.total_amount | rupees }}</td>
+          <td><span class="chip small {{ row.status | status_tone }}">{{ row.status | status_label }}</span></td></tr>
+      {% else %}<tr><td class="hint">No invoices yet.</td></tr>{% endfor %}</tbody></table>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,29 +1,29 @@
 {% extends "layout.html" %}
+{% block title %}Approvals{% endblock %}
 {% block content %}
-<section class="card">
-  <h1>Approvals</h1>
-  {% if person %}
-  <p class="hint">{% if may_decide %}You decide here. Approving makes the change: the application checks it again
-     first, and a READY FOR APPROVAL invoice becomes APPROVED for payment. A rejection needs a reason.
-     {% else %}Only the Manager decides. As {{ person.role }} you can see what is waiting and what was decided.{% endif %}</p>
-  {% if not pending %}<p class="hint">Nothing is waiting for approval.</p>{% endif %}
+<div class="head"><div><h1>Approvals</h1>
+  <div class="sub">{% if may_decide %}You decide here or on each case page. Approving makes the change after the
+    application checks it again; a rejection needs a reason.{% else %}Only the Manager decides. You can see what is
+    waiting and what was decided.{% endif %}</div></div></div>
+
+<div class="card">
+  <h2>Waiting for a decision ({{ pending | length }})</h2>
   {% for item in pending %}
   <article class="request" id="request-{{ item.request_id }}">
     <div class="request-head">
-      <strong>#{{ item.request_id }} · {{ item.summary }}</strong>
-      <span class="kind">{{ item.request_type | replace("_", " ") }}</span>
+      <div><strong><a href="{{ item.case_link }}">#{{ item.request_id }} · {{ item.summary }}</a></strong></div>
+      <span class="chip small info">{{ request_kinds.get(item.request_type, item.request_type) }}</span>
     </div>
-    <p class="who">Asked by {{ item.requested_by }} via {{ item.requested_via }}{% if item.agent_name %} (agent {{ item.agent_name }}){% endif %}
-       · {{ item.requested_at[:16] | replace("T", " ") }}{% if item.run_id %} · <a href="/audit-log?run_id={{ item.run_id }}">run {{ item.run_id }}</a>{% endif %}</p>
-    {% if item.reason %}<p class="reason">{{ item.reason }}</p>{% endif %}
-    {% if item.policy_citations %}<p class="cite">{{ item.policy_citations | join(", ") }}</p>{% endif %}
+    <p class="muted small">Asked by {{ item.requested_by }}{% if item.agent_name %} with the agent{% endif %} · {{ item.requested_at | when }}</p>
+    {% if item.reason %}<p>{{ item.reason }}</p>{% endif %}
+    {% for citation in item.policy_citations or [] %}<span class="cite">{{ citation }}</span>{% endfor %}
     {% if may_decide %}
-    <div class="decide">
+    <div class="row-buttons" style="margin-top: 10px">
       <form method="post" action="/approvals/{{ item.request_id }}/approve">
         <input type="hidden" name="csrf" value="{{ csrf }}">
-        <button type="submit" class="primary">Approve</button>
+        <button type="submit" class="primary">{{ item.decision.button }}</button>
       </form>
-      <form method="post" action="/approvals/{{ item.request_id }}/reject" class="reject">
+      <form method="post" action="/approvals/{{ item.request_id }}/reject" class="reject-form">
         <input type="hidden" name="csrf" value="{{ csrf }}">
         <input name="note" maxlength="1000" placeholder="Reason for rejecting" aria-label="Reason for rejecting request {{ item.request_id }}">
         <button type="submit">Reject</button>
@@ -31,21 +31,23 @@
     </div>
     {% endif %}
   </article>
-  {% endfor %}
-  {% endif %}
-</section>
+  {% else %}<p class="hint">Nothing is waiting for approval.</p>{% endfor %}
+</div>
+
 {% if decided %}
-<section class="card">
+<div class="card">
   <h2>Recently decided</h2>
   <table>
-    <thead><tr><th>#</th><th>Request</th><th>Decision</th><th>By</th><th>Result</th></tr></thead>
+    <thead><tr><th>#</th><th>Request</th><th>Decision</th><th>When</th><th>Result</th></tr></thead>
     <tbody>
     {% for item in decided %}
-      <tr><td>{{ item.request_id }}</td><td>{{ item.summary }}</td><td><span class="status {{ item.status }}">{{ item.status }}</span></td>
-          <td>{{ item.decided_by }}</td><td>{% if item.status == "rejected" %}Reason: {{ item.decision_note }}{% else %}{{ item.result_summary }}{% endif %}</td></tr>
+      <tr><td><a href="{{ item.case_link }}">{{ item.request_id }}</a></td><td>{{ item.summary }}</td>
+        <td><span class="chip small {{ item.status | status_tone }}">{{ "Approved" if item.status == "applied" else item.status | status_label }}</span></td>
+        <td class="nowrap muted">{{ item.decided_at | when }}</td>
+        <td>{% if item.status == "rejected" %}Reason: {{ item.decision_note }}{% else %}{{ item.result_summary }}{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
-</section>
+</div>
 {% endif %}
 {% endblock %}

@@ -1,0 +1,42 @@
+{% extends "layout.html" %}
+{% block title %}Invoice cases{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Invoice cases</h1>
+  <div class="sub">One case per supplier invoice: what the agent found, who decided, and what happened next.</div></div></div>
+
+<div class="card">
+  <nav class="tabs" aria-label="Status">
+    {% for value, label in tabs %}
+    {% set count = all_count if not value else found.counts.get(value, 0) %}
+    <a href="/cases?{{ {'status': value, 'text': search.text or '', 'month': search.month or ''} | urlencode }}" {% if (search.status or '') == value %}class="on"{% endif %}>{{ label }} <span class="count">{{ count }}</span></a>
+    {% endfor %}
+  </nav>
+  <form method="get" action="/cases" class="filters">
+    <input type="hidden" name="status" value="{{ search.status or '' }}">
+    <div class="field"><label for="text">Search</label>
+      <input id="text" name="text" maxlength="100" value="{{ search.text or '' }}" placeholder="Invoice number, supplier or PO"></div>
+    <div class="field" style="max-width: 200px"><label for="month">Invoice month</label>
+      <input id="month" name="month" value="{{ search.month or '' }}" placeholder="2026-11"></div>
+    <button type="submit">Search</button>
+  </form>
+  <table>
+    <thead><tr><th>Invoice</th><th>Supplier</th><th>PO</th><th>Invoice date</th><th class="num">Amount</th><th>Status</th><th>Next step</th></tr></thead>
+    <tbody>
+    {% for row in found.results %}
+      <tr class="case-row"><td class="nowrap"><a href="/cases/{{ row.case_key }}">{{ row.invoice_number }}</a></td>
+        <td>{{ row.supplier_name }}</td><td class="nowrap">{{ row.po_number or "—" }}</td><td class="nowrap">{{ row.invoice_date | day }}</td>
+        <td class="num">{{ row.total_amount | rupees }}</td>
+        <td><span class="chip small {{ row.status | status_tone }}">{{ row.status | status_label }}</span></td>
+        <td class="muted">{{ row.next_step }}</td></tr>
+    {% else %}
+      <tr><td colspan="7" class="hint">No invoice cases match this search.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="pages">
+    <span>{{ found.total }} case{{ "" if found.total == 1 else "s" }} · page {{ page }} of {{ pages }}</span>
+    <span>{% if page > 1 %}<a href="/cases?{{ dict(search, page=page - 1) | urlencode }}">← Newer</a>{% endif %}
+      {% if page < pages %}&nbsp; <a href="/cases?{{ dict(search, page=page + 1) | urlencode }}">Next →</a>{% endif %}</span>
+  </div>
+</div>
+{% endblock %}

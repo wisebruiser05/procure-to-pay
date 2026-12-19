@@ -1,0 +1,89 @@
+{% extends "layout.html" %}
+{% block refresh %}{% if record and not record.done %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block title %}Upload an invoice{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Upload an invoice</h1>
+  <div class="sub">The agents read the invoice, match it to the purchase order and goods receipt, check prices against
+    the contract and propose a status with the AP policy rule. Nothing is sent until you click Send for approval.</div></div></div>
+
+{% if not may_upload %}
+<div class="card narrow"><p>Only Analysts upload invoices. You can ask questions in <a href="/ask">Ask a question</a>.</p></div>
+{% else %}
+<div class="card narrow">
+  <form method="post" action="/runs" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="question" value="">
+    <label for="invoice">Supplier invoice (PDF, JPEG or PNG, up to 10 MB)</label>
+    <input id="invoice" name="invoice" type="file" accept=".pdf,.jpg,.jpeg,.png">
+    <p class="hint small">A photo or scan is read with the vision model; a PDF with text is read directly.</p>
+    <button type="submit" class="primary">Read and check</button>
+  </form>
+</div>
+{% endif %}
+
+{% if record %}
+<div class="card">
+  <div class="card-head"><h2>{{ record.label }}</h2><span class="muted small">run {{ record.run_id }}</span></div>
+  {% include "_run_steps.html" %}
+  {% set proposal = record.state.proposal %}
+  {% if proposal and not record.problem %}
+  {% set invoice = record.state.invoice %}
+  <div class="head" style="margin-top: 14px">
+    <div><h1>{{ invoice.invoice_number }}</h1>
+      <div class="sub">{{ invoice.supplier_name }} · {{ invoice.po_number }} · invoice dated {{ invoice.invoice_date | day }}</div></div>
+    <span class="chip {{ proposal.status | status_tone }}">Proposal: {{ proposal.status | status_label }}</span>
+  </div>
+  <ul>{% for reason in proposal.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+  <p><span class="cite">Rule: {{ proposal.citation }}</span></p>
+
+  <div class="cols">
+    <div>
+      <table>
+        <thead><tr><th>#</th><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Line total</th></tr></thead>
+        <tbody>
+        {% for line in invoice.lines %}
+          <tr><td>{{ line.line_number }}</td><td>{{ line.description }} <span class="muted small">{{ line.item_code }}</span></td>
+            <td class="num">{{ line.quantity }}</td><td class="num">{{ line.unit_price | rupees }}</td><td class="num">{{ line.line_total | rupees }}</td></tr>
+        {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr><td colspan="4" class="num">Taxable value</td><td class="num">{{ proposal.amounts.subtotal | rupees }}</td></tr>
+          <tr><td colspan="4" class="num">GST</td><td class="num">{{ proposal.amounts.tax | rupees }}</td></tr>
+          <tr><td colspan="4" class="num">Total (worked out by code)</td><td class="num">{{ proposal.amounts.total | rupees }}</td></tr>
+        </tfoot>
+      </table>
+      {% if proposal.explanation %}
+      <div class="explanation">
+        <p><b>Why:</b> {{ proposal.explanation.summary }}</p>
+        {% if proposal.explanation.next_steps %}<p><b>Next steps:</b></p>
+        <ul>{% for step in proposal.explanation.next_steps %}<li>{{ step }}</li>{% endfor %}</ul>{% endif %}
+        {% for citation in proposal.explanation.citations or [] %}<span class="cite">{{ citation }}</span>{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    <div>
+      <h2>Checks</h2>
+      {% for check in record.state.checks %}
+      <div class="check {{ 'passed' if check.passed else 'failed' }}"><span class="mark">{{ "✓" if check.passed else "✗" }}</span>
+        <div>{{ check.name }}{% for problem in check.problems %}<span class="problem">{{ problem }}</span>{% endfor %}
+          <div>{% for citation in check.citations %}<span class="cite">{{ citation }}</span>{% endfor %}</div></div></div>
+      {% endfor %}
+      {% if record.send_problem %}<p class="message error" role="alert">{{ record.send_problem }}</p>{% endif %}
+      {% if record.sent %}
+      <p class="message note" role="status">Sent as request #{{ record.sent.request_id }}:
+        <a href="/cases/request-{{ record.sent.request_id }}">open the case</a>.</p>
+      {% else %}
+      <div class="row-buttons" style="margin-top: 14px">
+        <form method="post" action="/runs/{{ record.run_id }}/send"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit" class="primary">Send for approval</button></form>
+        <form method="post" action="/runs/{{ record.run_id }}/discard"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit">Discard</button></form>
+      </div>
+      <p class="hint small">Sending asks the Manager to approve; nothing is recorded before that.</p>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

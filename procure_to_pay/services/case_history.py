@@ -88,7 +88,9 @@ def sentence(event: AuditEvent, names: dict[str, str]) -> dict | None:
             return say("Agent re-checked its policy citations", "info")
         if step.startswith("proposed: "):
             status = step.removeprefix("proposed: ")
-            return say(f"Agent proposed: {status.capitalize()}", PROPOSAL_TONE.get(status, "info"), details.get("rule"))
+            rule = details.get("rule")
+            citation = rule if not rule or "§" in rule else f"ap-policy.pdf §{rule}"
+            return say(f"Agent proposed: {status.capitalize()}", PROPOSAL_TONE.get(status, "info"), citation)
         return say(f"Agent ({agent}): {step}")
 
     if event.event_type == "api_call":

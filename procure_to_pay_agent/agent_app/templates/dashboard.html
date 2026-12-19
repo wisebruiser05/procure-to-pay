@@ -1,0 +1,43 @@
+{% extends "layout.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Good day, {{ person.full_name.split()[0] }}</h1>
+    <div class="sub">{{ person.job_title or person.role }} · figures as of {{ figures.today | day }}</div></div>
+  {% if may_upload %}<a class="button primary" href="/upload">Upload an invoice</a>
+  {% elif may_decide %}<a class="button primary" href="/approvals">Open approvals</a>{% endif %}
+</div>
+
+<div class="tiles">
+  {% for tile in figures.tiles %}
+  <a class="tile" href="{{ tile.link }}"><span>{{ tile.label }}</span><b>{{ tile.count }}</b>
+    <small>{% if tile.amount %}{{ tile.amount | short_rupees }}{% if tile.hint %} · {% endif %}{% endif %}{{ tile.hint }}</small></a>
+  {% endfor %}
+</div>
+
+<div class="cols">
+  <div class="card">
+    <div class="card-head"><h2>Recent cases</h2><a href="/cases" class="small">All invoice cases →</a></div>
+    <table>
+      <thead><tr><th>Invoice</th><th>Supplier</th><th class="num">Amount</th><th>Status</th><th>Last activity</th></tr></thead>
+      <tbody>
+      {% for row in figures.recent_cases %}
+        <tr class="recent-row"><td class="nowrap"><a href="/cases/{{ row.case_key }}">{{ row.invoice_number }}</a></td><td>{{ row.supplier_name }}</td>
+          <td class="num">{{ row.total_amount | rupees }}</td>
+          <td><span class="chip small {{ row.status | status_tone }}">{{ row.status | status_label }}</span></td>
+          <td class="muted nowrap">{{ row.last_activity | when }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h2>Invoice value this month</h2>
+    <p class="hint small">Invoices dated this month, by supplier (including GST).</p>
+    {% for row in figures.value_by_supplier %}
+    <div class="bar-row"><span>{{ row.supplier_name }}</span>
+      <span class="bar"><i style="width: {{ (row.total_amount | float) / largest * 100 }}%"></i></span>
+      <span class="num">{{ row.total_amount | short_rupees }}</span></div>
+    {% else %}<p class="hint">No invoices dated this month yet.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

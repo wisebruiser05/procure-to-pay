@@ -1,0 +1,56 @@
+{% extends "layout.html" %}
+{% block title %}Suppliers & orders{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Suppliers &amp; orders</h1>
+  <div class="sub">The records the agent checks every invoice against. Changes to them are requests the Manager approves.</div></div></div>
+
+<div class="card">
+  <nav class="tabs" aria-label="Records">
+    {% for value, label in tabs %}<a href="/purchasing?tab={{ value }}" {% if tab == value %}class="on"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <form method="get" action="/purchasing" class="filters">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <div class="field"><label for="text">Search</label>
+      <input id="text" name="text" maxlength="100" value="{{ text }}"
+             placeholder="{{ {'suppliers': 'Name, supplier id or GSTIN', 'orders': 'PO number or supplier', 'receipts': 'PO number, e.g. PO-1006'}[tab] }}"></div>
+    {% if tab != "receipts" %}
+    <div class="field" style="max-width: 200px"><label for="status">Status</label>
+      <select id="status" name="status"><option value="">Any</option>
+        {% for value in (["active", "blocked"] if tab == "suppliers" else ["open", "closed", "cancelled"]) %}
+        <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ value | status_label }}</option>{% endfor %}
+      </select></div>
+    {% endif %}
+    <button type="submit">Search</button>
+  </form>
+
+  <table>
+  {% if tab == "suppliers" %}
+    <thead><tr><th>Supplier</th><th>GSTIN</th><th>State</th><th class="num">Terms</th><th>Status</th></tr></thead>
+    <tbody>{% for row in found.results %}
+      <tr><td><a href="/purchasing/suppliers/{{ row.supplier_id }}">{{ row.name }}</a> <span class="muted small">{{ row.supplier_id }}</span></td>
+        <td class="nowrap">{{ row.gstin }}</td><td>{{ row.state }}</td><td class="num">{{ row.payment_terms_days }} days</td>
+        <td><span class="chip small {{ row.status | status_tone }}">{{ row.status | status_label }}</span></td></tr>
+    {% else %}<tr><td colspan="5" class="hint">No suppliers match.</td></tr>{% endfor %}</tbody>
+  {% elif tab == "orders" %}
+    <thead><tr><th>Order</th><th>Supplier</th><th>Ordered</th><th class="num">Value before tax</th><th class="num">Receipts</th><th>Status</th></tr></thead>
+    <tbody>{% for row in found.results %}
+      <tr><td class="nowrap"><a href="/purchasing/orders/{{ row.po_number }}">{{ row.po_number }}</a></td><td>{{ row.supplier_name }}</td>
+        <td class="nowrap">{{ row.order_date | day }}</td><td class="num">{{ row.total_before_tax | rupees }}</td><td class="num">{{ row.goods_receipts }}</td>
+        <td><span class="chip small {{ row.status | status_tone }}">{{ row.status | status_label }}</span></td></tr>
+    {% else %}<tr><td colspan="6" class="hint">No purchase orders match.</td></tr>{% endfor %}</tbody>
+  {% else %}
+    <thead><tr><th>Goods receipt</th><th>Order</th><th>Supplier</th><th>Received</th><th>Items</th></tr></thead>
+    <tbody>{% for row in found.results %}
+      <tr><td class="nowrap">{{ row.grn_number }}</td><td class="nowrap"><a href="/purchasing/orders/{{ row.po_number }}">{{ row.po_number }}</a></td>
+        <td>{{ row.supplier_name }}</td><td class="nowrap">{{ row.received_date | day }}</td>
+        <td class="small">{% for line in row.lines %}{{ line.item_code }} × {{ line.quantity_received }}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+    {% else %}<tr><td colspan="5" class="hint">No goods receipts match.</td></tr>{% endfor %}</tbody>
+  {% endif %}
+  </table>
+  <div class="pages">
+    <span>{{ found.total }} found · page {{ page }} of {{ pages }}</span>
+    <span>{% if page > 1 %}<a href="/purchasing?{{ {'tab': tab, 'text': text, 'status': status, 'page': page - 1} | urlencode }}">← Back</a>{% endif %}
+      {% if page < pages %}&nbsp; <a href="/purchasing?{{ {'tab': tab, 'text': text, 'status': status, 'page': page + 1} | urlencode }}">Next →</a>{% endif %}</span>
+  </div>
+</div>
+{% endblock %}

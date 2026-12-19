@@ -1,0 +1,7 @@
+<ol class="steps">
+  {% for step in record.steps %}
+  <li class="{{ step.outcome }}">{{ "✓" if step.outcome == "success" else "✗" }} <b>{{ step.agent }}</b> {{ step.step }}</li>
+  {% endfor %}
+  {% if not record.done %}<li class="working">… working (this page refreshes by itself)</li>{% endif %}
+</ol>
+{% if record.problem %}<p class="message error" role="alert">{{ record.problem }}</p>{% endif %}
