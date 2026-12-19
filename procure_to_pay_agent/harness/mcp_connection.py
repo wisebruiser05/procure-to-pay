@@ -1,6 +1,6 @@
 """mcp_connection.py - the agent's only way into the company: the Procure-to-Pay MCP server.
 
-Each call goes out with the MCP key, the person chosen in "Acting as" (so the application applies
+Each call goes out with the MCP key, the person logged in on the agent page (so the application applies
 exactly their role), the agent channel, the name of the agent making it, and the run id (so the audit
 log shows one run as one story). Answers
 come back as data; the MCP server's two kinds of failure become problems a person can read:

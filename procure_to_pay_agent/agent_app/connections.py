@@ -26,7 +26,7 @@ class Connections:
     first_wait_seconds: float = 3.0  # a run that finishes this fast is shown at once; else the page refreshes
 
     def application(self, settings: AgentSettings, acting_as: str = "") -> httpx.AsyncClient:
-        """The application, called with the page key for the person chosen in "Acting as"."""
+        """The application, called with the page key for the person logged in."""
         headers = {"Authorization": f"Bearer {settings.page_key or ''}", "X-Acting-As": acting_as, "X-Channel": "page"}
         return httpx.AsyncClient(base_url=settings.application_url, transport=self.application_transport, timeout=15,
                                  headers=headers)

@@ -126,7 +126,7 @@ def scorecard(results: list[Result], settings: AgentSettings, when: datetime) ->
         seen = r.seen.replace("|", "/").replace("\n", " ")
         lines.append(f"| {r.check} | {r.label} | {'PASS' if r.passed else 'FAIL'} | {seen} | {r.seconds} | "
                      f"{r.model_calls} | {r.tokens} | {r.run_id} |")
-    lines += ["", "Each run id can be opened in the agent page's Audit log (filter by run id) to see every step."]
+    lines += ["", "Each invoice run's steps appear in its case history on the agent page (Invoice cases, then the invoice)."]
     return "\n".join(lines) + "\n"
 
 

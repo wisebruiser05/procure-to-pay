@@ -16,8 +16,8 @@ Who to act as:
 
 | Work | `X-Acting-As` | Person, role |
 |---|---|---|
-| Suppliers, purchase orders, goods receipts | `EMP-101` | Neha Kulkarni, Procurement |
-| Invoices: look up, record, put on hold, release | `EMP-102` (or `EMP-103`) | Asha Rao (or Vikram Joshi), Analyst |
+| Suppliers, purchase orders, goods receipts | `EMP-101` (or `EMP-105`) | Neha Kulkarni (or Arvind Menon), Procurement |
+| Invoices: look up, record, put on hold, release | `EMP-102` (or `EMP-103`, `EMP-106`) | Asha Rao (or Vikram Joshi, Farah Khan), Analyst |
 | Looking at everything, no changes | `EMP-104` | Ravi Shah, Manager. Through MCP even the Manager cannot approve, and the Manager does not ask for changes. |
 
 ## 2. Things to ask
@@ -46,7 +46,7 @@ After asking for a change, open **Approvals** on the agent page. The request is 
 | `REFUSED:` | The key is wrong, the person is unknown, or this person's role may not do that | Check the key, or act as the right person (see the table in step 1) |
 | `ERROR:` | A business rule failed (the message names the rule, e.g. `ap-policy.pdf §AP-7.8`), a record does not exist, or the system is not running | Correct the request, or start the system |
 
-Every call, including refused ones, is written to the **Audit log** with channel `mcp` and the assistant's name. To see them, open the agent page → **Audit log**.
+Every call, including refused ones, is written to the audit log with channel `mcp` and the assistant's name. A request you make shows on the agent page: log in as `ravi.shah` and open **Approvals**; a request about an invoice also appears in that invoice's **case history** (*"Sent for approval by Analyst A••• R••• (EMP-102) through Claude Code"*).
 
 ## 4. When it doesn't work
 

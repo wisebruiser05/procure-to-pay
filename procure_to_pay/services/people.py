@@ -1,7 +1,7 @@
-"""people.py - the company's people, and turning "Acting as EMP-104" into who is acting.
+"""people.py - the company's people, and turning "X-Acting-As: EMP-104" into who is acting.
 
-There are no passwords in the Level 3 version: the person is chosen on the agent page ("Acting as")
-and the call is trusted because it carries one of the two keys from .env (see api_authentication.py).
+People log in on the agent page (sign_in.py); after that, and for MCP clients, a call names its person
+in X-Acting-As and is trusted because it carries one of the two keys from .env (see api_authentication.py).
 """
 
 from sqlalchemy import select
@@ -13,7 +13,7 @@ from procure_to_pay.services.errors import NotAllowed
 
 
 def everyone(session: Session) -> list[dict]:
-    """The people the agent page offers in its "Acting as" list."""
+    """Everyone who works here, with their role (for look-ups and MCP clients)."""
     return [{"employee_code": user.employee_code, "full_name": user.full_name, "role": user.role,
              "job_title": user.job_title}
             for user in session.scalars(select(User).order_by(User.role, User.employee_code))]

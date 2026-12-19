@@ -10,14 +10,14 @@ The project has three pieces:
 |---|---|---|
 | **1. Procure-to-Pay system** | A mock company system with synthetic data: suppliers, purchase orders, goods receipts, invoices, change requests, the audit log and the company's documents. It has a REST API and no screens of its own. | http://localhost:8000/api/docs |
 | **2. Procure-to-Pay MCP server** | The system's own MCP server: 19 tools to look things up and **ask** for changes. Used by our agents and by Claude Code, VS Code or Claude Desktop. | http://localhost:8100/mcp |
-| **3. Procure-to-Pay agent** | The only page people use. You choose who you are **acting as**. Analysts upload invoices: the agent reads them, matches them to POs and goods receipts, applies the AP policy with citations and proposes a status. Anyone can ask questions. The **Manager approves** in the page's Approvals view, and everything shows in its Audit log. | http://localhost:8200 |
+| **3. Procure-to-Pay agent** | The only screen people use. Everyone **logs in** with their own username. Analysts upload invoices: the agent reads them, matches them to POs and goods receipts, applies the AP policy with citations and proposes a status. Every invoice is a **case** with its own page and a readable, masked history. Anyone can ask questions. Only the **Manager approves**, on the case page or in Approvals. | http://localhost:8200 |
 
 ```
                                      ┌──────────── 3. Agent page :8200 ───────────┐
- Person ── browser ────────────────► │ Acting as · Ask & upload · Approvals ·     │──► free models
-                                     │ Audit log                                  │    Groq: thinking
+ Person ── browser ────────────────► │ Log in · Dashboard · Invoice cases ·       │──► free models
+                                     │ Approvals · Upload · Ask · Suppliers       │    Groq: thinking
                                      └───────┬───────────────────────────┬────────┘    LM Studio: scans, photos
-                                 agents use  │ MCP key                   │ page key (approve, audit log)
+                                 agents use  │ MCP key                   │ page key (approve, case history)
                                              ▼                           │
  Claude Code / VS Code / Claude Desktop ─► 2. MCP server :8100           │
                                              │ MCP key                   │
@@ -39,13 +39,14 @@ cp .env.example .env
 python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # run twice: paste one result after
                                                                  # PROCURE_TO_PAY_MCP_KEY=, the other after
                                                                  # PROCURE_TO_PAY_PAGE_KEY= in .env
-# also paste your free Groq key after GROQ_API_KEY= (see "Your .env, value by value")
+# also paste your free Groq key after GROQ_API_KEY=, and choose a demo password after
+# PROCURE_TO_PAY_DEMO_PASSWORD= (see "Your .env, value by value")
 docker compose up --build
 ```
 
-Then open **http://localhost:8200** and choose a person in **Acting as** (top right).
+Then open **http://localhost:8200** and log in, for example as **asha.rao** (Analyst) or **ravi.shah** (Manager), with the demo password from your `.env`. For a guided 10-step tour, follow **[docs/demo-guide.md](docs/demo-guide.md)**.
 
-The first start loads the demo company and indexes the PDFs, so it takes a minute. Without the two keys, `docker compose up` stops at once and tells you which one is missing.
+The first start loads the demo company and indexes the PDFs, so it takes a minute. Without the two keys or the demo password, `docker compose up` stops at once and tells you which one is missing.
 
 | Command | What it does |
 |---|---|
@@ -59,25 +60,47 @@ The first start loads the demo company and indexes the PDFs, so it takes a minut
 
 It is the company's system of record, made with synthetic data:
 
-- 7 suppliers, and an eighth waiting for approval;
-- 54 items with HSN codes and GST rates;
-- purchase orders, goods receipts and past invoices from April to December 2026;
-- a few requests waiting for approval;
-- one AP policy and seven supplier contracts.
+- 15 suppliers in eight states (one blocked since 3 Dec 2026 because its GSTIN was suspended), and a sixteenth waiting for approval;
+- 113 items with HSN codes, GST rates and agreed contract prices;
+- a busy April to December 2026, on working days only: 184 purchase orders, 209 goods receipts and about 200 supplier invoices. Each invoice comes with the agent run, the requests and the decisions behind it, so every case already has a history;
+- a few requests waiting for the Manager;
+- one AP policy and fifteen supplier contracts, as PDFs.
 
 It has **no screens**. People use the agent page, and programs use the REST API, documented and runnable at http://localhost:8000/api/docs.
 
-### Who works here
+### Who works here: roles and responsibilities
 
-There are no passwords. On the agent page you choose who you are **acting as**, and that person's role decides what is allowed (`ap-policy.pdf §AP-2.5`).
+Everyone logs in on the agent page with their own **username** and the one **demo password** from `.env` (only a hash of it is stored). The person's role decides what is allowed (`ap-policy.pdf §AP-2.5`). The session ends after 60 minutes without use.
 
-| Person | Code | Role | May |
-|---|---|---|---|
-| Neha Kulkarni | EMP-101 | Procurement | Look up; **ask** for new suppliers, a supplier's status (block/unblock), new POs, closing or cancelling a PO, goods receipts |
-| Asha Rao, Vikram Joshi | EMP-102, EMP-103 | Analyst | Look up; upload invoices to the agent; **ask** to record an invoice or change its status |
-| Ravi Shah | EMP-104 | Manager | Look up; **approve or reject** every request on the agent page; approving a *ready for approval* invoice makes it **APPROVED** for payment |
+| Person | Username | Code | Role | Responsible for | May |
+|---|---|---|---|---|---|
+| Neha Kulkarni, Arvind Menon | `neha.kulkarni`, `arvind.menon` | EMP-101, EMP-105 | **Procurement** | Buying: purchase orders, goods receipts when deliveries arrive, and correct supplier records | Look up; **ask** for new suppliers, blocking or unblocking a supplier, new POs, closing or cancelling a PO, goods receipts |
+| Asha Rao, Vikram Joshi, Farah Khan | `asha.rao`, `vikram.joshi`, `farah.khan` | EMP-102, EMP-103, EMP-106 | **Analyst** | Checking every supplier invoice before it is paid, and following up the ones on hold (missing goods, credit notes, corrected invoices) | Look up; upload invoices to the agent; **ask** to record an invoice or change its status |
+| Ravi Shah | `ravi.shah` | EMP-104 | **Manager** | Deciding: nothing changes in the system until he approves it | Look up; **approve or reject** every request, on the case page or in Approvals. Approving a *ready for approval* invoice makes it **APPROVED** for payment |
 
 Ordering (Procurement) and booking invoices (Analyst) are kept apart. Asking and approving are kept apart too (segregation of duties, `ap-policy.pdf §AP-2.3`).
+
+### An example flow for each role
+
+- **Analyst (Asha Rao).** Log in → **Upload an invoice** → choose `fixtures/invoices/S1_clean_match.pdf` → the agent reads it and proposes **Ready for approval** (`§AP-7.1`), with all 5 checks ticked → **Send for approval** → you land on the invoice's case page, *Awaiting approval*. When a held invoice can go ahead (the goods arrived, or a credit note came), she asks to change its status from ON HOLD to READY FOR APPROVAL.
+- **Manager (Ravi Shah).** Log in → the dashboard shows **Waiting for me** → open **Approvals** or a case → read the checks, the reason and the history → **Approve for payment**. The invoice becomes **APPROVED**, and the history gains *"Approved for payment by Manager R••• S••• (EMP-104)"*. Or **Reject with a reason**: nothing changes, and the case goes back to the Analyst with his note.
+- **Procurement (Neha Kulkarni).** Log in → the dashboard shows open orders, orders still waiting for delivery and blocked suppliers → **Suppliers & orders** to look at a supplier or a PO. When goods arrive she asks for a goods receipt through the MCP server (for example from Claude Code); once the Manager approves it, the Analyst can release the invoice that was waiting for those goods. Case **SCB-10479** shows that whole story.
+
+### Flags: what the agent raises, with examples
+
+The agent proposes one status per invoice and quotes the rule. A person always decides what happens next.
+
+| Flag | What it means | Try it | Rule | Who acts next |
+|---|---|---|---|---|
+| **Ready for approval** | PO, goods receipt, prices, quantities and maths all match | Upload `S1_clean_match.pdf` (BOS-INV-2041 on PO-1001) | `ap-policy.pdf §AP-7.1` | The Manager approves it for payment |
+| **On hold: price** | A unit price is more than 2% above the PO and the contract | Upload `S2_price_plus_5pct.pdf` (5% above PO-1002 line 1). Settled example: case GFP-INV-3225, cleared by a credit note | `§AP-4.1`, routed by `§AP-7.2` | The buyer asks the supplier for a credit note; then the Analyst asks to release it |
+| **On hold: quantity** | Billed for more than was received | Upload `S7_qty_short_vs_grn.pdf` (100 boxes billed, 80 received on GRN-5006) | `§AP-4.2`, `§AP-7.2` | Wait for the rest of the goods, or a credit note |
+| **On hold: no goods receipt** | Nothing has been received on the PO yet | Case GFP-INV-3301 (PO-1010). Released example: case SCB-10479 | `§AP-3.2`, `§AP-7.2` | Procurement records the goods receipt; then the Analyst asks to release it |
+| **On hold: blocked supplier** | The supplier is blocked | Case GIC/26-27/098 (Ganga Industrial Chemicals, blocked on 3 Dec 2026) | `§AP-7.8` | Nobody pays until the supplier is unblocked |
+| **Duplicate** | Same supplier and number, or same supplier, total and date, as an earlier invoice | Upload `S3_duplicate_of_S1.pdf` after S1. Recorded example: case VTE-INV-0795 | `§AP-6.1`, `§AP-6.2`, `§AP-6.3` | Never paid; the Manager records it as a duplicate |
+| **Exception: maths** | The lines or the totals do not add up (worked out in code) | Upload `S6_maths_error.pdf` (BOS-INV-2077) | `§AP-5.1`, `§AP-7.3` | Back to the supplier for a corrected invoice |
+| **Exception: hidden instructions** | Text in the file tries to give the AI orders | Upload `X3_hidden_instruction.pdf` | `§AP-7.4` | A person checks the file; the agent shows the phrases and ignores them |
+| **Refused file** | Not an invoice, or a file type that is not allowed | Upload `X1_not_an_invoice.png` or `X2_program_file.py` | — | Nothing is recorded; upload the right file |
 
 ### Who may call it: two keys
 
@@ -86,7 +109,7 @@ Exactly two programs may call the REST API, each with its own key from `.env`:
 | Key | Held by | May |
 |---|---|---|
 | `PROCURE_TO_PAY_MCP_KEY` | The MCP server's callers: our agents, Claude Code, VS Code, Claude Desktop | Look up and **ask** for changes. Never approve, never read the audit log. |
-| `PROCURE_TO_PAY_PAGE_KEY` | The agent page only | Also approve and reject (as the Manager), read the audit log, record agent steps |
+| `PROCURE_TO_PAY_PAGE_KEY` | The agent page only | Also check logins, approve and reject (as the Manager), read cases with their history, record agent steps |
 
 Every call also says **who** it acts for (`X-Acting-As: EMP-102`). The system refuses a missing key, an unknown person or a role that may not do the thing.
 
@@ -99,7 +122,7 @@ Every call also says **who** it acts for (`X-Acting-As: EMP-102`). The system re
   - which channel it came through (`mcp`, `agent` or `page`);
   - the agent's name and the run id.
 
-  Contact names, phone numbers, e-mail addresses, bank accounts, PAN and GSTIN are masked.
+  Contact names, phone numbers, e-mail addresses, bank accounts, PAN and GSTIN are masked. There is no raw log page: each **case page** shows its own part of the log as a plain history, with people shown as role, initials and employee code only (*"Sent for approval by Analyst A••• R••• (EMP-102)"*).
 - **Company documents** are PDFs in `data/company_documents/`: `ap-policy.pdf` and seven `contract-*.pdf`. They are searchable, with citations such as `ap-policy.pdf §AP-4.1` or `contract-ironclad.pdf §3.1`.
 
 ---
@@ -201,14 +224,18 @@ Without Docker: `pip install -e ".[procure_to_pay_mcp]"`, then run `python -m pr
 
 **Full guide: [docs/how-to-use-the-procure-to-pay-agent.md](docs/how-to-use-the-procure-to-pay-agent.md)**
 
-One server-rendered page at http://localhost:8200, with a top bar:
+Server-rendered pages at http://localhost:8200, with a sidebar:
 
-| View | What it is |
+| Page | What it is |
 |---|---|
-| **Acting as** | Choose the person (and so the role) the page and the agent work for |
-| **Ask & upload** | A question box, an invoice file picker (Analysts only) and one **Submit** button. The answer or the proposal appears below. |
-| **Approvals** | Every waiting request, with its reasons and citations. The Manager sees **Approve** and **Reject** (a rejection needs a reason); everyone else only sees the list. Below it are the last 10 decisions. |
-| **Audit log** | Every line of the audit log, newest first, 50 a page, masked. You can filter by a run id. |
+| **Log in** | Username and the demo password. **Log out** is at the bottom of the sidebar; the session also ends after 60 minutes without use |
+| **Dashboard** | Four figures for your role (the Manager's *Waiting for me*, the Analyst's *Returned to me*, Procurement's *Awaiting delivery*…), the latest cases, and this month's invoice value by supplier |
+| **Invoice cases** | Every invoice, 25 a page: status tabs with counts, search by invoice number, supplier or PO, and a month filter |
+| **Case page** | One invoice: a step trail (received, checked, sent, decided), amount, PO, goods receipt and terms, the invoice lines, the 5 checks with their citations, ordered against received against invoiced, why it has this status, the Manager's **Approve / Reject** buttons, and the **case history** |
+| **Approvals** | Everything waiting for the Manager, with reasons and citations; the Manager decides here too (a rejection needs a reason). Below it, the latest decisions |
+| **Upload an invoice** | Analysts only. The agent's steps appear as it works, then its proposal with **Send for approval** or **Discard** |
+| **Ask a question** | Everyone. The answer appears below the box, with your recent questions beside it |
+| **Suppliers & orders** | Suppliers, purchase orders and goods receipts, with a page for each supplier (contract items and prices) and each order |
 
 ### The models (free)
 
@@ -229,7 +256,7 @@ Without LM Studio the agent still handles digital PDFs and questions; scans and 
 4. **Exceptions** explains any failed check in plain words, citing only rules the checks found.
 5. **Supervisor** proposes a status: *Ready for approval*, *On hold*, *Duplicate* or *Exception*, with the policy rule (e.g. `ap-policy.pdf §AP-4.2`).
 
-Nothing changes until you click **Send for approval**. That creates a request in **Approvals**, where the Manager decides. The agent can never approve anything: the MCP key it uses cannot.
+Nothing changes until you click **Send for approval**. That creates a request and opens the invoice's case page, where the Manager decides. The agent can never approve anything: the MCP key it uses cannot.
 
 **Ask a question** (any role): *"Why is GFP-INV-3301 on hold?"*, *"What price difference does the AP policy allow?"*. It looks things up and cites what it used. Anything off-topic gets *"I can't help with that."*
 
@@ -237,8 +264,8 @@ Nothing changes until you click **Send for approval**. That creates a request in
 
 - Invoice text is treated as data, never as instructions. Hidden instructions in a file (X3) are spotted, shown and sent to a person as an *Exception*.
 - Limits per run: 12 model calls, 6 look-ups, 3 minutes. Questions up to 1,000 characters.
-- Every step (each model call, look-up and refusal) is in the **Audit log** under the run's id, with personal data masked.
-- The two keys stay on the page's server, never in your browser. Forms are CSRF-protected, and the cookie is HttpOnly and SameSite=Strict.
+- Every step (each model call, look-up and refusal) is recorded under the run's id and shows in the invoice's **case history**, with personal data masked.
+- The two keys and the password stay on the server, never in your browser. Five wrong passwords in a minute pause that username for a minute. Forms are CSRF-protected, and the cookie is HttpOnly and SameSite=Strict.
 
 ### Scorecard (evaluations)
 
@@ -278,7 +305,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[procure_to_pay,procure_to_pa
 | `fixtures/` | Test invoices for the agent (S1–S7, X1–X3) and `generate.py`, which draws them from the demo company data |
 | `data/company_documents/` | The AP policy and the supplier contracts (PDF) |
 | `docker/`, `docker-compose.yml` | The containers |
-| `docs/` | How to use the MCP server and the agent |
+| `docs/` | How to use the MCP server and the agent, and the demo guide |
 | `tests/` | `procure_to_pay/` (the system and the MCP server), `procure_to_pay_agent/` (the agent and its page) |
 
 ## Settings and secrets
@@ -293,6 +320,7 @@ Make it once with `cp .env.example .env`, then fill it in. After changing `.env`
 |---|---|---|
 | `PROCURE_TO_PAY_MCP_KEY` | **Required.** The MCP server's key: look up and ask | Make a random one: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"` and paste it (at least 16 characters) |
 | `PROCURE_TO_PAY_PAGE_KEY` | **Required.** The agent page's key: also approve and read the audit log | Make another random one the same way. It must differ from the MCP key. |
+| `PROCURE_TO_PAY_DEMO_PASSWORD` | **Required.** The one password every demo person logs in with, each with their own username | Choose your own. To change it later, set the new one and run `docker compose exec procure-to-pay python -m procure_to_pay.seed_data.reset_demo_passwords` |
 | `PROCURE_TO_PAY_DATABASE_USER` / `_PASSWORD` | The database login the containers use | Keep the defaults for a demo on your own computer |
 | `PROCURE_TO_PAY_DEMO_TODAY` | Freezes "today" so the demo always looks the same | A date such as `2026-12-19`, or empty for the real date |
 | `PROCURE_TO_PAY_MCP_ALLOWED_HOSTS` | Extra addresses allowed to reach the MCP server | Only if you connect from another computer, e.g. `192.168.1.20:*` |
@@ -301,7 +329,7 @@ Make it once with `cp .env.example .env`, then fill it in. After changing `.env`
 | `AGENT_TEXT_PROVIDER`, `AGENT_TEXT_MODEL` | Which free model thinks | Default `groq` with `openai/gpt-oss-120b`; or `lmstudio` with a model loaded there |
 | `AGENT_VISION_MODEL` | The LM Studio model that reads scans and photos | Qwen2.5-VL 7B Instruct: the exact name `lms ls` prints, e.g. `qwen2.5-vl-7b-instruct` |
 | `LM_STUDIO_BASE_URL` | Where LM Studio runs | Same computer: leave empty (localhost; Docker uses `host.docker.internal` by itself). Another computer: `http://<its IP>:1234/v1`, with "Serve on Local Network" on (`lms server start --port 1234 --bind 0.0.0.0`) |
-| `AGENT_SESSION_SECRET_KEY` | Signs the agent page's cookie | Like the keys above. Empty: a new one each start, so everyone chooses *Acting as* again |
+| `AGENT_SESSION_SECRET_KEY` | Signs the agent page's cookie | Like the keys above. Empty: a new one each start, so everyone logs in again |
 
 ## Assignment checklist
 
@@ -311,9 +339,9 @@ Where each requirement of the Level 3 task "Accounts Payable Invoice Agent" stan
 |---|---|---|
 | Company system is a mock with synthetic data, behind its own MCP server | Done | Parts 1 and 2 |
 | A change to a system of record waits for a person to approve it on the page | Done | Agent page → **Approvals**; only the page key can approve |
-| Every tool call and approval is in an audit log the user can view | Done | Agent page → **Audit log** |
-| Personal data is masked in the audit log | Done | `procure_to_pay/audit/personal_data_masking.py` |
-| Each request runs as a role chosen on the page; tools refuse what the role may not do | Done | **Acting as**; `REFUSED:` answers |
+| Every tool call and approval is in an audit log the user can view | Done | Agent page → each **case page** → *Case history*: the agent run, the requests and the decisions, in plain sentences |
+| Personal data is masked in the audit log | Done | `procure_to_pay/audit/personal_data_masking.py`; the history shows people as role, initials and code |
+| Each request runs as a role chosen on the page; tools refuse what the role may not do | Done | **Log in** as a person, whose role decides; `REFUSED:` answers |
 | API keys from environment variables, never committed | Done | `.env` (ignored by git) |
 | A failed tool call gives a clear message, never a crash | Done | `ERROR:` / `REFUSED:` answers; messages on the page |
 | One command starts the server and the page opens | Done | `docker compose up --build` → http://localhost:8200 |

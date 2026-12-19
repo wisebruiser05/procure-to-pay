@@ -1,7 +1,7 @@
 """access_control.py - who may do what. ONE permission table, used by the REST API, the MCP server and
 (through them) every AI agent, so the rules can never differ between them.
 
-  Actor        who is acting: the person chosen on the agent page ("Acting as"), their role, and how
+  Actor        who is acting: the person logged in on the agent page (or named by an MCP client), their role, and how
                the call reached the system (mcp, agent or page).
   PERMISSIONS  the three roles and what each may do.
   require...   small checks that raise NotAllowed with a sentence a person can understand.

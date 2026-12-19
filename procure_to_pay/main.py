@@ -3,7 +3,7 @@
 The Level 3 mock company system has no screens of its own: it is data, rules and a REST API under
 /api/v1 (procure_to_pay/rest_api/), used by two programs only, each with its own key from .env:
   - the Procure-to-Pay MCP server (:8100), and so every AI agent: look-ups and requests
-  - the agent page (:8200): what people see, including Approvals and the Audit log
+  - the agent page (:8200): what people see: log in, invoice cases with their history, Approvals
 
 Run it with:  uvicorn procure_to_pay.main:create_application --factory --port 8000
 """

@@ -1,7 +1,7 @@
 """routes_documents_account_and_audit.py - company documents, the people, and the audit log.
 
   /documents...      search the AP policy and the contracts; every hit is cited "file §section"
-  /people            who may be chosen in "Acting as", with their role
+  /people            everyone who works here, with their role
   /audit-events      the audit log (masked), e.g. every call of one agent run   (page key only)
   /agent-steps       the agent page records one step of an agent run          (page key only)
 """
@@ -56,7 +56,7 @@ def get_contract_price(supplier_id: str, item_code: str, caller: Actor = Depends
 
 # ------------------------------------------------------------------------------------- people, audit log
 
-@router.get("/people", tags=["people"], summary='Who may be chosen in "Acting as", with their role')
+@router.get("/people", tags=["people"], summary="Everyone who works here, with their role")
 def list_people(session: Session = Depends(database_work), caller: Actor = Depends(api_caller)):
     return answer({"people": people.everyone(session)})
 

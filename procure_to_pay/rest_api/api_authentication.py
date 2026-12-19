@@ -7,8 +7,8 @@ own key from .env:
     Authorization: Bearer <PROCURE_TO_PAY_PAGE_KEY>   the agent page: also approve/reject, the audit
                                                       log, and recording the agent's steps
 
-Every call also says which person it acts for, chosen in the agent page's "Acting as" list (or in
-the MCP server's PROCURE_TO_PAY_ACTING_AS setting):
+Every call also says which person it acts for: the person logged in on the agent page, or the person
+an MCP client names (its X-Acting-As header, or the MCP server's PROCURE_TO_PAY_ACTING_AS setting):
 
     X-Acting-As:   EMP-102          - the person; their role decides what is allowed
 
