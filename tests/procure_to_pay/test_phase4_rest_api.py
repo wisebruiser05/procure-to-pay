@@ -81,7 +81,8 @@ def test_every_call_must_name_a_real_person(client, acting_as):
 def test_the_people_list_offers_every_role(client):
     people = client.get("/api/v1/people", headers=page_headers(MANAGER)).json()["people"]
     assert sorted((person["employee_code"], person["role"]) for person in people) == \
-        [("EMP-101", "Procurement"), ("EMP-102", "Analyst"), ("EMP-103", "Analyst"), ("EMP-104", "Manager")]
+        [("EMP-101", "Procurement"), ("EMP-102", "Analyst"), ("EMP-103", "Analyst"), ("EMP-104", "Manager"),
+         ("EMP-105", "Procurement"), ("EMP-106", "Analyst")]
 
 
 def test_the_mcp_key_can_never_claim_to_be_the_agent_page(client):

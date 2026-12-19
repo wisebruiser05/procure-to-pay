@@ -16,10 +16,11 @@ from tests.procure_to_pay.conftest import MANAGER, PROCUREMENT, acting
 
 def test_the_acting_as_list_has_one_person_per_duty(session):
     assert sorted((person["employee_code"], person["role"]) for person in people.everyone(session)) == \
-        [("EMP-101", "Procurement"), ("EMP-102", "Analyst"), ("EMP-103", "Analyst"), ("EMP-104", "Manager")]
+        [("EMP-101", "Procurement"), ("EMP-102", "Analyst"), ("EMP-103", "Analyst"), ("EMP-104", "Manager"),
+         ("EMP-105", "Procurement"), ("EMP-106", "Analyst")]
 
 
-@pytest.mark.parametrize("code", [None, "", "EMP-999", "EMP-105"])
+@pytest.mark.parametrize("code", [None, "", "EMP-999", "EMP-107"])
 def test_acting_as_nobody_or_an_unknown_person_is_refused(session, code):
     with pytest.raises(NotAllowed):
         people.actor_for(session, code)

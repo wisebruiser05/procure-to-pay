@@ -123,6 +123,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20))
     job_title: Mapped[str] = mapped_column(String(120), default="")
     email: Mapped[str] = mapped_column(String(160), default="")
+    username: Mapped[str | None] = mapped_column(String(60), unique=True)  # e.g. asha.rao, for signing in
+    password_hash: Mapped[str | None] = mapped_column(String(200))  # scrypt hash; never the password itself
     created_at: Mapped[datetime] = _created_at()
 
 

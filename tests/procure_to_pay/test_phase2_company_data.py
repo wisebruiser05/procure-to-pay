@@ -127,8 +127,8 @@ def count(session, table) -> int:
 
 def test_seed_loads_the_whole_company(seeded_database):
     with database_session() as session:
-        assert count(session, User) == len(data.USERS) == 4
-        assert sorted(session.scalars(select(User.role))) == ["Analyst", "Analyst", "Manager", "Procurement"]
+        assert count(session, User) == len(data.USERS) == 6
+        assert sorted(session.scalars(select(User.role))) == ["Analyst"] * 3 + ["Manager"] + ["Procurement"] * 2
         assert count(session, Supplier) == len(data.SUPPLIERS)
         assert count(session, PurchaseOrder) == len(data.PURCHASE_ORDERS)
         assert count(session, Invoice) == len(data.INVOICE_HISTORY)

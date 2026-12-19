@@ -31,6 +31,9 @@ TEST_MCP_KEY = "test-mcp-key-0123456789abcdef"
 TEST_PAGE_KEY = "test-page-key-0123456789abcdef"
 os.environ["PROCURE_TO_PAY_MCP_KEY"] = TEST_MCP_KEY
 os.environ["PROCURE_TO_PAY_PAGE_KEY"] = TEST_PAGE_KEY
+# The demo password everyone signs in with, only for the test database.
+TEST_DEMO_PASSWORD = "test-demo-password-2026"
+os.environ["PROCURE_TO_PAY_DEMO_PASSWORD"] = TEST_DEMO_PASSWORD
 PROCUREMENT, ANALYST, SECOND_ANALYST, MANAGER = "EMP-101", "EMP-102", "EMP-103", "EMP-104"
 
 from sqlalchemy import text  # noqa: E402

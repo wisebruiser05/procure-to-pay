@@ -50,17 +50,17 @@ def test_health_check_reports_healthy_when_the_database_answers():
 
 
 def test_only_the_slim_tables_and_columns_exist():
-    """Level 3: no passwords, API keys, two-Manager approvals or due dates."""
+    """Level 3: no API keys, two-Manager approvals or due dates; a person has a username and a password hash only."""
     database = inspect(get_engine())
     tables = set(database.get_table_names())
     assert {"users", "suppliers", "items", "purchase_orders", "purchase_order_lines", "goods_receipts",
             "goods_receipt_lines", "invoices", "invoice_lines", "change_requests", "audit_events",
             "company_documents", "document_chunks"} <= tables
     assert not {"api_keys", "invoice_approvals"} & tables
-    assert not {"username", "password_hash", "last_signed_in_at", "is_active"} & \
-        {column["name"] for column in database.get_columns("users")}
+    user_columns = {column["name"] for column in database.get_columns("users")}
+    assert {"username", "password_hash"} <= user_columns and not {"password", "last_signed_in_at"} & user_columns
     assert "due_date" not in {column["name"] for column in database.get_columns("invoices")}
     assert not {"bank_details_verified_at", "bank_details_changed_at"} & \
         {column["name"] for column in database.get_columns("suppliers")}
     with database_session() as session:
-        assert session.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0001"
+        assert session.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"

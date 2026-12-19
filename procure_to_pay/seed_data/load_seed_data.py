@@ -34,6 +34,7 @@ from procure_to_pay.audit import audit_log
 from procure_to_pay.seed_data import company_data as data
 from procure_to_pay.services.access_control import Actor
 from procure_to_pay.services.invoice_facts import InvoiceFacts
+from procure_to_pay.services.sign_in import set_demo_passwords
 from procure_to_pay.settings import INDIA
 
 logger = logging.getLogger("procure_to_pay.seed")
@@ -56,6 +57,7 @@ def load_people(session: Session) -> dict[str, User]:
         session.add(user)
         people[person["employee_code"]] = user
     session.flush()
+    set_demo_passwords(session)
     return people
 
 
@@ -277,6 +279,7 @@ def top_up_existing_data(session: Session) -> None:
     for item in session.scalars(select(Item).where(Item.agreed_unit_price.is_(None))):
         if item.item_code in data.ITEMS:
             item.agreed_unit_price = data.ITEMS[item.item_code]["agreed_unit_price"]
+    set_demo_passwords(session, only_missing=True)
     record_demo_history(session)
 
 

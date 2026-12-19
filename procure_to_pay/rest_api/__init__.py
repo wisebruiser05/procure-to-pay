@@ -9,13 +9,15 @@ from procure_to_pay.rest_api import (
     routes_documents_account_and_audit,
     routes_records,
     routes_requests_and_approvals,
+    routes_sign_in,
 )
 from procure_to_pay.rest_api.api_errors_and_audit import API_PREFIX, install_call_audit, install_error_answers
 
 
 def install_rest_api(application: FastAPI) -> None:
     api = APIRouter(prefix=API_PREFIX)
-    for routes in (routes_records, routes_requests_and_approvals, routes_documents_account_and_audit):
+    for routes in (routes_records, routes_requests_and_approvals, routes_documents_account_and_audit,
+                   routes_sign_in):
         api.include_router(routes.router)
     application.include_router(api)
     install_error_answers(application)

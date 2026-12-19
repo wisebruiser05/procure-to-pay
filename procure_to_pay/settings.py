@@ -30,6 +30,10 @@ class ProcureToPaySettings(BaseSettings):
     mcp_key: str = ""
     page_key: str = ""
 
+    # The one demo password every person signs in with on the agent page (stored only as a hash).
+    # Empty: nobody can sign in. Docker Compose refuses to start without it.
+    demo_password: str = ""
+
     # Freeze "today" for a repeatable demo (e.g. 2026-12-19). Empty means the real date.
     demo_today: date | None = None
 

@@ -31,17 +31,23 @@ COMPANY["gstin"] = make_gstin(COMPANY["state_code"], COMPANY["pan"])
 
 # ----------------------------------------------------------------- the people (demo users)
 
-# Three people, chosen on the agent page ("Acting as"). Analysts ask for changes; the Manager decides.
+# Six people sign in on the agent page with their username and the demo password from .env.
+# Procurement asks for supplier, order and goods-receipt changes; Analysts handle invoices; the Manager decides.
 USERS = [
     {"employee_code": "EMP-101", "full_name": "Neha Kulkarni", "role": "Procurement",
      "job_title": "Procurement Officer"},
     {"employee_code": "EMP-102", "full_name": "Asha Rao", "role": "Analyst", "job_title": "AP Analyst"},
     {"employee_code": "EMP-103", "full_name": "Vikram Joshi", "role": "Analyst", "job_title": "Senior AP Analyst"},
     {"employee_code": "EMP-104", "full_name": "Ravi Shah", "role": "Manager", "job_title": "AP Manager"},
+    {"employee_code": "EMP-105", "full_name": "Arvind Menon", "role": "Procurement",
+     "job_title": "Senior Buyer"},
+    {"employee_code": "EMP-106", "full_name": "Farah Khan", "role": "Analyst", "job_title": "AP Analyst"},
 ]
 PROCUREMENT, ANALYST, SECOND_ANALYST, MANAGER = "EMP-101", "EMP-102", "EMP-103", "EMP-104"
+SECOND_BUYER, THIRD_ANALYST = "EMP-105", "EMP-106"
 for user in USERS:
-    user["email"] = user["full_name"].lower().replace(" ", ".") + "@acme.example"
+    user["username"] = user["full_name"].lower().replace(" ", ".")
+    user["email"] = user["username"] + "@acme.example"
 
 # ----------------------------------------------------------------- suppliers
 

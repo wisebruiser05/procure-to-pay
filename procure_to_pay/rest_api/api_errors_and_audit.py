@@ -27,6 +27,7 @@ from fastapi.responses import JSONResponse
 from procure_to_pay.audit import audit_log
 from procure_to_pay.rest_api.api_authentication import MissingOrInvalidKey
 from procure_to_pay.services.errors import BusinessRuleError, NotAllowed, NotFound
+from procure_to_pay.services.sign_in import TooManyTries, WrongSignIn
 
 logger = logging.getLogger("procure_to_pay.rest_api")
 API_PREFIX = "/api/v1"
@@ -52,6 +53,14 @@ def install_error_answers(application: FastAPI) -> None:
     @application.exception_handler(MissingOrInvalidKey)
     async def invalid_key(request: Request, problem: MissingOrInvalidKey):
         return error_answer(request, 401, "invalid_key", str(problem))
+
+    @application.exception_handler(WrongSignIn)
+    async def wrong_sign_in(request: Request, problem: WrongSignIn):
+        return error_answer(request, 401, "wrong_sign_in", str(problem))
+
+    @application.exception_handler(TooManyTries)
+    async def too_many_tries(request: Request, problem: TooManyTries):
+        return error_answer(request, 429, "too_many_tries", str(problem))
 
     @application.exception_handler(NotAllowed)
     async def refused(request: Request, problem: NotAllowed):
