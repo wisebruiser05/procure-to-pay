@@ -353,6 +353,17 @@ def checks_for(problem: str | None, reason: str) -> list[dict]:
     return checks
 
 
+# The rule the agent's routing step cites first, as the real Supervisor does (reasoning/matching.py route()).
+ROUTING_RULE = {None: "AP-7.1", "price": "AP-7.2", "quantity": "AP-7.2", "no_goods_receipt": "AP-7.2",
+                "arithmetic": "AP-7.3", "duplicate": "AP-6.3", "blocked": "AP-7.8", "cancelled_order": "AP-3.1"}
+
+
+def citations_for(problem: str | None, checks: list[dict]) -> list[str]:
+    failed = [citation for check in checks if not check["passed"] for citation in check["citations"]]
+    usual = [cite("AP-4.1"), cite("AP-4.2")] if problem is None else []
+    return list(dict.fromkeys([cite(ROUTING_RULE[problem]), *failed, *usual]))
+
+
 def proposal_for(status: str) -> str:
     return {"approved": "ready_for_approval"}.get(status, status)
 
@@ -480,9 +491,7 @@ class StoryWriter:
                          decision_note=REJECTION_NOTES[self.random.randrange(len(REJECTION_NOTES))])
         story["proposed"] = proposal_for(story["status"] or "approved")
         story["checks"] = checks_for(story["problem"], story["reason"])
-        story["citations"] = sorted({citation for check in story["checks"] if not check["passed"]
-                                     for citation in check["citations"]}) or [cite("AP-7.1"), cite("AP-4.1"),
-                                                                              cite("AP-4.2")]
+        story["citations"] = citations_for(story["problem"], story["checks"])
         if story["follow_ups"] and story["follow_ups"][-1]["kind"] == "status_change":
             story["final_status"], story["final_reason"] = "approved", story["follow_ups"][-1]["reason"]
         else:
@@ -525,7 +534,6 @@ def story_for_existing(entry: dict, generator: Generator) -> dict:
              "reason": entry["reason"] or READY_REASON}
     story["proposed"] = proposal_for(entry["status"])
     story["checks"] = checks_for(entry["problem"], story["reason"])
-    story["citations"] = sorted({citation for check in story["checks"] if not check["passed"]
-                                 for citation in check["citations"]}) or [cite("AP-7.1"), cite("AP-4.1"), cite("AP-4.2")]
+    story["citations"] = citations_for(entry["problem"], story["checks"])
     story["final_status"], story["final_reason"] = entry["status"], story["reason"]
     return story
