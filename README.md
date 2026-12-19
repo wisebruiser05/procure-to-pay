@@ -46,6 +46,8 @@ docker compose up --build
 
 Then open **http://localhost:8200** and log in, for example as **asha.rao** (Analyst) or **ravi.shah** (Manager), with the demo password from your `.env`. For a guided 10-step tour, follow **[docs/demo-guide.md](docs/demo-guide.md)**.
 
+To see how a request travels through the layers, who may do what and which guardrail stops what, read **[How a request flows](#how-a-request-flows-layers-access-and-guardrails)**.
+
 The first start loads the demo company and indexes the PDFs, so it takes a minute. Without the two keys or the demo password, `docker compose up` stops at once and tells you which one is missing.
 
 | Command | What it does |
@@ -274,6 +276,129 @@ python -m procure_to_pay_agent.evaluations         # needs the containers, the t
 ```
 
 Results go to `procure_to_pay_agent/evaluations/results/` (not committed).
+
+---
+
+## How a request flows: layers, access and guardrails
+
+Every request, whether a click on the page, an agent's look-up or a call from Claude Code, passes the same layers in order. **Each layer can stop it.** The page and the MCP server are the *doors*; the REST API, the business rules, the audit log and the database are the *house*. Whatever door a request uses, the house applies the same rules.
+
+```
+ L1  Browser ─────────── the person, logged in (session cookie, SameSite=strict)
+      │
+ L2  Agent page :8200 ── signed in? idle < 60 min? CSRF token? role allowed here? input empty or too big?
+      │            │
+      │            └──────────────── page actions (sign-in, cases, chats, approve) ── page key ──┐
+      ▼                                                                                          │
+ L3  Agent harness ───── run limits · file check · model calls (input only as <data>) ·         │
+      │                  injection detector · citation check · every step to the audit log      │
+      │ MCP key, X-Channel: agent                                                                │
+      ▼                                                                                          │
+ L4  MCP server :8100 ◄─ Claude Code / VS Code / Claude Desktop (MCP key, X-Acting-As)           │
+      │                  19 tools, no rules of its own · REFUSED: / ERROR: answers · 10 s limit  │
+      ▼                                                                                          ▼
+ L5  REST API :8000 ──── which key? which person? channel allowed for this key? page-only route?
+ L6  Business rules ──── one permission table · segregation of duties · maker-checker ·
+                         every change → PENDING request · checked again on approval
+ L7  Audit log ───────── every call, refusal and decision → one masked line
+ L8  Database ────────── Postgres; the audit log is append-only (a database trigger)
+```
+
+### Who may do what, and where it is enforced
+
+| Action | Procurement | Analyst | Manager | Our agents | Claude Code / VS Code / Desktop |
+|---|---|---|---|---|---|
+| Look up records and documents | ✔ | ✔ | ✔ | ✔ only the tools each agent is given | ✔ as the person it names |
+| Upload an invoice to the agent | ✖ page | ✔ | ✖ page | n/a | n/a |
+| Ask to record an invoice or change its status | ✖ rules | ✔ | ✖ rules | only the Supervisor, only when the Analyst clicks *Send for approval* | ✔ when acting as an Analyst |
+| Ask for a supplier, PO or goods-receipt change | ✔ | ✖ rules | ✖ rules | ✖ no such tool | ✔ when acting as Procurement |
+| Approve or reject | ✖ rules | ✖ rules | ✔ on the page, never their own request | ✖ no tool, MCP key, not a person | ✖ MCP key refused |
+| See a case history, and your own chats | ✔ | ✔ | ✔ | ✖ page key only | ✖ page key only |
+| Change the audit log | ✖ database | ✖ database | ✖ database | ✖ | ✖ |
+
+"✖ page" means the agent page refuses it, "✖ rules" the system's business rules, "✖ database" the append-only trigger.
+
+### Flow 1: an Analyst uploads an invoice
+
+```
+Asha clicks Upload ─► page: signed in, CSRF, Analyst? ─► run starts in the background
+  file check ──► Intake ─────────────► Matching ───────────────┬─► Proposal ─► shown to Asha
+  (real PDF/     (model reads it as    (code: PO, supplier,     │   (code: status
+   JPEG/PNG,      data; maths proof,    goods receipts,         │    from route(),
+   ≤10 MB,        read twice if it      duplicates via MCP;     │    amounts worked
+   ≤10 pages)     doesn't add up;       ±2 % price, quantity    │    out by code)
+                  injection check)      vs received)            │
+                                        any check failed ──► Exceptions (model explains;
+                                                             may cite only what the checks found)
+Asha clicks Send for approval ─► one MCP call: request_record_invoice ─► REST API ─► rules:
+  Analyst may ask? not a duplicate or blocked supplier if "ready"? ─► stored as PENDING ─► audit line
+```
+
+Nothing in the records changes until the Manager decides. The agent never sends anything on its own.
+
+### Flow 2: the Manager approves
+
+```
+Ravi clicks Approve ─► page: signed in, CSRF ─► REST API with the page key (MCP key refused)
+  ─► rules: a person on the page? a Manager? not the one who asked (maker-checker)? still pending?
+  ─► CHECK AGAIN: now a duplicate → recorded as duplicate (§AP-6.3);
+                  supplier blocked since → recorded on hold (§AP-7.8)
+  ─► still clean → APPROVED for payment (§AP-2.2) ─► audit line with the Manager's role
+```
+
+### Flow 3: a question in a chat
+
+```
+Question ─► page: signed in, CSRF, not empty ─► saved in the person's own chat
+  ─► scope check: ≤1,000 characters and about AP work? if not: "I can't help with that."
+  ─► question agent: look-up tools only (no request tool), ≤6 look-ups, ≤12 model calls, ≤3 minutes;
+     the last 6 chat messages go with it, as data
+  ─► citation check: only rules the look-ups returned; an invented one → asked again → a safe sentence
+  ─► answer saved in the chat, shown escaped (model text can never become HTML)
+```
+
+### Flow 4: Claude Code, VS Code or Claude Desktop
+
+```
+client ─► MCP server (MCP key, X-Acting-As: EMP-102, X-Agent-Name: claude-code)
+       ─► REST API ─► the same rules as everyone ─► answer as JSON, or REFUSED: <reason> / ERROR: <reason>
+```
+
+The client can look up and **ask**. A request it makes waits in Approvals, marked *"through Claude Code"*.
+
+### When something goes wrong
+
+Every failure becomes one sentence a person can read, never a crash or a traceback:
+
+- **REST API answers:**
+  - 401: wrong key.
+  - 403: not allowed. The answer names who *may*, and the policy rule.
+  - 404: not found.
+  - 422: a rule or the input says no.
+- **Model problems:**
+  - Groq busy: retried 3 times, then "wait a minute".
+  - Wrong key or LM Studio closed: says what to check.
+  - An answer in the wrong shape: asked once more, then the run stops.
+- **Too long:** the run is stopped after 3 minutes.
+
+Every refusal is also written to the audit log, in its own transaction, so it is kept even though the work was undone.
+
+### The guardrails at a glance
+
+| Guardrail | Where | Stops |
+|---|---|---|
+| Hashed passwords; 5 wrong tries pause the username for 60 s | sign-in | guessing passwords |
+| Session cookie (SameSite=strict, 60 idle minutes) and a CSRF token on every form | page | another site clicking for you |
+| Two program keys, compared in constant time; each key may claim only its own channels | REST API | unknown programs; an AI posing as the page |
+| One permission table, segregation of duties, maker-checker | business rules | the wrong role, or deciding your own request |
+| Every change is a pending request; checked again on approval | business rules | changes without approval; approving a duplicate or a blocked supplier |
+| Masked, append-only audit log | audit, database | untraceable actions; personal data in logs; rewriting history |
+| File checked by its content, size and pages | agent | program files, fake PDFs, huge files |
+| Input only as `<data>`, plus the hidden-instruction detector | agent | prompt injection |
+| Fixed answer forms; the maths proof; status and money from code | agent | a model deciding or miscounting |
+| Least tools per agent; citation check; scope check; run limits | agent | wrong tools, made-up rules, off-topic use, runaway runs |
+| Model text escaped before it is shown | page | HTML or script injection |
+| Keys only in `.env`; the system refuses to start without them | everywhere | secrets in git; an open system |
 
 ---
 
