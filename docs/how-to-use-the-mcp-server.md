@@ -10,7 +10,7 @@ It always works **as one person**: the one named in `X-Acting-As`. It can look t
 2. Put that key in an environment variable for your assistant, never in a file you commit:
    `export PROCURE_TO_PAY_MCP_KEY=...`
 3. Connect your assistant with the key and the person it should act for (`X-Acting-As`). The README, part 2, has copy-and-paste setup for **Claude Code**, **VS Code** and **Claude Desktop**.
-4. Check it: ask *"Which suppliers are blocked in Procure-to-Pay?"*. You should get Narmada Lubricants (SUP-007).
+4. Check it: ask *"Which suppliers are blocked in Procure-to-Pay?"*. You should get Narmada Lubricants (SUP-007) and Ganga Industrial Chemicals (SUP-014).
 
 Who to act as:
 
