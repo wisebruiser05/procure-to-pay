@@ -1,15 +1,23 @@
-"""mcp_tools.py - the tools an MCP client (Claude Code, VS Code, Claude Desktop, our AP agents) sees.
+"""mcp_tools.py - the 19 tools an MCP client (Claude Code, VS Code, Claude Desktop, our AP agents) sees.
 
-Every tool is one call to the Procure-to-Pay REST API, made with the CALLER's own API key:
-  - over HTTP, the key in the client's own "Authorization: Bearer p2p_..." header;
-  - over stdio (a local process), the key in PROCURE_TO_PAY_API_KEY.
+Every tool is one call to the Procure-to-Pay REST API, made with the MCP server's key and for the
+person the caller acts as:
+  - over HTTP, the caller sends "Authorization: Bearer <PROCURE_TO_PAY_MCP_KEY>" and
+    "X-Acting-As: EMP-102"; both are passed on unchanged;
+  - over stdio (a local process), both come from PROCURE_TO_PAY_MCP_KEY and PROCURE_TO_PAY_ACTING_AS.
 
-The MCP server decides nothing itself: the system checks every call against the caller's role and
-writes it to the audit log. Answers come back as JSON text; anything that is not a success starts
-with "REFUSED: " (the role or an approval rule said no) or "ERROR: " (a business rule, a missing
-record, or the system cannot be reached), followed by the system's own explanation.
+The MCP server decides nothing itself: the system checks every call against that person's role
+and writes it to the audit log. Answers come back as JSON text; anything that is not a success
+starts with "REFUSED: " (the role or an approval rule said no) or "ERROR: " (a business rule, a
+missing record, or the system cannot be reached), followed by the system's own explanation.
 
-There are no approve tools: only a person signed in on the Procure-to-Pay screens can approve.
+  12 look-ups  suppliers, purchase orders, goods receipts, invoices, duplicates, the approvals
+               queue, the AP policy and the contracts
+   7 requests  new supplier, supplier status, new purchase order, purchase order status, goods
+               receipt, record invoice, invoice status - each waits for a Manager's approval
+
+There is no approve tool, and the MCP key could not approve anyway: only a Manager on the agent
+page approves (ap-policy.pdf §AP-2.3).
 """
 
 import json
@@ -22,22 +30,28 @@ from mcp_types import CallToolResult, TextContent
 
 INSTRUCTIONS = """Procure-to-Pay: the buyer company's system of record for suppliers, purchase orders,
 goods receipts and supplier invoices (synthetic demo data, Indian GST, amounts in INR as exact text).
-You act with the role of the person whose API key you use (call who_am_i first). You can look things up
-and ASK for changes; every change waits for a person to approve it on the Procure-to-Pay screens, so
-tell the user that. Cite policy rules as returned, e.g. "ap-policy.pdf §AP-4.1". Results that start
-with REFUSED: or ERROR: explain why in plain words: pass that explanation on, do not retry blindly."""
-FORWARDED = {"x-agent-name": "X-Agent-Name", "x-run-id": "X-Run-Id"}
+You act for one person, with their role: Procurement (EMP-101) asks for supplier, purchase order and
+goods receipt changes; an Analyst (EMP-102, EMP-103) asks for invoice changes; the Manager (EMP-104)
+only approves, on the agent page. You can look things up and ASK for changes; every change waits for
+the Manager's approval on the agent page, so tell the user that. Cite policy rules as returned, e.g.
+"ap-policy.pdf §AP-4.1". Results that start with REFUSED: or ERROR: explain why in plain words: pass
+that explanation on, do not retry blindly."""
+FORWARDED = {"x-acting-as": "X-Acting-As", "x-agent-name": "X-Agent-Name", "x-run-id": "X-Run-Id"}
 
 
 def answer(text: str, is_error: bool = False) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=text)], is_error=is_error)
 
 
-def headers_for_system(incoming, stdio_api_key: str | None) -> dict[str, str]:
-    """What to send to the system: the caller's own key (HTTP) or the local key (stdio), and who is calling."""
+def headers_for_system(incoming, stdio_key: str | None = None, stdio_acting_as: str | None = None) -> dict[str, str]:
+    """What to send to the system: the key and the person from the caller (HTTP) or from the
+    settings (stdio), and which program is calling. The channel is mcp, or agent for our own agents."""
     received = {name.lower(): value for name, value in (incoming or {}).items()}
-    key = received.get("authorization") or (f"Bearer {stdio_api_key}" if stdio_api_key else "")
-    sent = {"Authorization": key, "X-Channel": "mcp"}
+    key = received.get("authorization") or (f"Bearer {stdio_key}" if stdio_key else "")
+    channel = "agent" if received.get("x-channel", "").strip().lower() == "agent" else "mcp"
+    sent = {"Authorization": key, "X-Channel": channel}
+    if stdio_acting_as:
+        sent["X-Acting-As"] = stdio_acting_as
     sent.update({proper: received[name] for name, proper in FORWARDED.items() if received.get(name)})
     return sent
 
@@ -51,7 +65,7 @@ def without_empty(values: dict) -> dict:
     return {key: value for key, value in values.items() if value is not None}
 
 
-def build_mcp_server(api_base_url: str, stdio_api_key: str | None = None,
+def build_mcp_server(api_base_url: str, stdio_key: str | None = None, stdio_acting_as: str | None = None,
                      http_transport: httpx.AsyncBaseTransport | None = None) -> MCPServer:
     server = MCPServer(name="procure-to-pay", title="Procure-to-Pay", instructions=INSTRUCTIONS)
 
@@ -59,10 +73,10 @@ def build_mcp_server(api_base_url: str, stdio_api_key: str | None = None,
         try:
             async with httpx.AsyncClient(base_url=api_base_url, transport=http_transport, timeout=10) as client:
                 response = await client.request(method, f"/api/v1{path}", params=without_empty(params or {}),
-                                                json=body, headers=headers_for_system(ctx.headers, stdio_api_key))
+                                                json=body, headers=headers_for_system(ctx.headers, stdio_key, stdio_acting_as))
         except httpx.HTTPError as problem:
             return answer(f"ERROR: The Procure-to-Pay system could not be reached ({type(problem).__name__}). "
-                          "Try again in a minute; if it keeps failing, tell the Admin.", is_error=True)
+                          "Try again in a minute; if it keeps failing, check that the system is running.", is_error=True)
         try:
             content = response.json()
         except ValueError:
@@ -79,14 +93,6 @@ def build_mcp_server(api_base_url: str, stdio_api_key: str | None = None,
         return await api(ctx, "POST", "/requests", body={"request_type": request_type, "values": without_empty(values),
                                                           "reason": reason, "policy_citations": policy_citations or []})
 
-    # ------------------------------------------------------------------------------- who am I
-
-    @server.tool()
-    async def who_am_i(ctx: Context) -> CallToolResult:
-        """Whose API key this is: their name, role, what they may look up, which changes they may ask
-        for, and that approvals are never possible through this connection. Call this first."""
-        return await api(ctx, "GET", "/me")
-
     # ------------------------------------------------------------------------------- suppliers
 
     @server.tool()
@@ -98,8 +104,8 @@ def build_mcp_server(api_base_url: str, stdio_api_key: str | None = None,
 
     @server.tool()
     async def get_supplier(ctx: Context, supplier_id: str) -> CallToolResult:
-        """One supplier: GSTIN, PAN, state, payment terms, status, contact, bank details (with when they
-        last changed), and the contract items with their agreed unit prices."""
+        """One supplier: GSTIN, PAN, state, payment terms, status (active or blocked, with the reason),
+        contact, bank details, and the contract items with their agreed unit prices."""
         return await api(ctx, "GET", f"/suppliers/{segment(supplier_id)}")
 
     # ------------------------------------------------------------------------------- purchasing
@@ -129,18 +135,16 @@ def build_mcp_server(api_base_url: str, stdio_api_key: str | None = None,
     @server.tool()
     async def search_invoices(ctx: Context, text: str | None = None, supplier_id: str | None = None,
                               status: str | None = None, po_number: str | None = None,
-                              due_within_days: int | None = None, overdue: bool | None = None,
                               limit: int | None = None, offset: int | None = None) -> CallToolResult:
-        """Search recorded invoices. status: ready_for_approval, on_hold, exception, duplicate, approved,
-        rejected or paid (several separated by commas). due_within_days / overdue: unpaid invoices only."""
+        """Search recorded invoices by part of the invoice number, supplier name or PO number.
+        status: ready_for_approval, on_hold, exception, duplicate or approved (several separated by commas)."""
         return await api(ctx, "GET", "/invoices", {"text": text, "supplier_id": supplier_id, "status": status,
-                                                   "po_number": po_number, "due_within_days": due_within_days,
-                                                   "overdue": overdue, "limit": limit, "offset": offset})
+                                                   "po_number": po_number, "limit": limit, "offset": offset})
 
     @server.tool()
     async def get_invoice(ctx: Context, invoice_id: int) -> CallToolResult:
-        """One recorded invoice: lines, GST amounts, status with its reason and policy citations, the six
-        check results, and the Manager approval progress (e.g. approval 1 of 2)."""
+        """One recorded invoice: lines, GST amounts, status with its reason and policy citations, the
+        checks the agent made, and how it was recorded (channel, agent run, request)."""
         return await api(ctx, "GET", f"/invoices/{segment(invoice_id)}")
 
     @server.tool()
@@ -150,13 +154,6 @@ def build_mcp_server(api_base_url: str, stdio_api_key: str | None = None,
         po_number, total_amount and lines, as for request_record_invoice."""
         return await api(ctx, "POST", "/invoices/find-duplicates", body=invoice)
 
-    @server.tool()
-    async def check_invoice(ctx: Context, invoice: dict[str, Any]) -> CallToolResult:
-        """Run every system check on an invoice without recording it: three-way match (price within 2%),
-        quantities against goods received, arithmetic, GST (GSTIN, CGST+SGST vs IGST, rates), duplicates
-        and supplier status. Returns each check with citations and the status the policy demands."""
-        return await api(ctx, "POST", "/invoices/check", body=invoice)
-
     # ------------------------------------------------------------------------------- the approvals queue
 
     @server.tool()
@@ -164,15 +161,10 @@ def build_mcp_server(api_base_url: str, stdio_api_key: str | None = None,
                             waiting_for_me: bool | None = None, requested_by_me: bool | None = None,
                             limit: int | None = None, offset: int | None = None) -> CallToolResult:
         """Change requests and their decisions. status: pending, applied or rejected. waiting_for_me: pending
-        requests the key's owner could decide on the screens; requested_by_me: what they asked for."""
+        requests the person could decide (the Manager, on the agent page); requested_by_me: what they asked for."""
         return await api(ctx, "GET", "/requests", {"status": status, "request_type": request_type,
                                                    "waiting_for_me": waiting_for_me, "requested_by_me": requested_by_me,
                                                    "limit": limit, "offset": offset})
-
-    @server.tool()
-    async def get_request(ctx: Context, request_id: int) -> CallToolResult:
-        """One change request: what was asked, by whom and through which channel, and its decision."""
-        return await api(ctx, "GET", f"/requests/{segment(request_id)}")
 
     # ------------------------------------------------------------------------------- company documents
 
@@ -200,81 +192,70 @@ def build_mcp_server(api_base_url: str, stdio_api_key: str | None = None,
     # ------------------------------------------------------------------------------- asking for changes
 
     @server.tool()
-    async def request_record_invoice(ctx: Context, invoice: dict[str, Any], routing_status: str, reason: str,
-                                     policy_citations: list[str] | None = None, file_name: str | None = None,
-                                     page_count: int | None = None) -> CallToolResult:
-        """ASK to record a supplier invoice (Analyst role). It waits for a person's approval on the screens.
-        invoice: supplier_id, invoice_number, invoice_date (YYYY-MM-DD), po_number, supplier_gstin,
-        place_of_supply_state_code, subtotal, cgst_amount, sgst_amount, igst_amount, total_amount, and lines
-        [{line_number, item_code, description, quantity, unit_price, line_total}], amounts as text.
-        routing_status: ready_for_approval, on_hold, exception or duplicate. The system re-runs every check
-        and refuses ready_for_approval for a duplicate, a GST failure or a blocked supplier."""
-        return await ask(ctx, "record_invoice", {"invoice": invoice, "routing_status": routing_status,
-                                                 "file_name": file_name, "page_count": page_count},
-                         reason, policy_citations)
-
-    @server.tool()
-    async def request_invoice_status_update(ctx: Context, invoice_id: int, new_status: str, reason: str,
-                                            policy_citations: list[str] | None = None) -> CallToolResult:
-        """ASK to move a recorded invoice between ready_for_approval, on_hold, exception and duplicate
-        (Analyst role), e.g. once the missing goods arrived. Never to approved: only a Manager on the
-        screens approves payment. The reason is required."""
-        return await ask(ctx, "update_invoice_status", {"invoice_id": invoice_id, "new_status": new_status},
-                         reason, policy_citations)
-
-    @server.tool()
     async def request_new_supplier(ctx: Context, supplier: dict[str, Any], reason: str) -> CallToolResult:
-        """ASK to add a supplier (Procurement role). supplier: name, gstin, pan, address, contact_name,
+        """ASK to add a supplier (Procurement). supplier: name, gstin, pan, address, contact_name,
         contact_phone, contact_email, bank_name, bank_account_number, bank_ifsc, payment_terms_days.
-        The GSTIN check digit and PAN are verified; a Manager approves."""
+        The PAN must be the one inside the GSTIN. The Manager approves on the agent page."""
         return await ask(ctx, "create_supplier", {"supplier": supplier}, reason)
 
     @server.tool()
-    async def request_supplier_update(ctx: Context, supplier_id: str, changes: dict[str, Any],
-                                      reason: str) -> CallToolResult:
-        """ASK to change supplier details or status (Procurement role). changes may hold name, address,
-        contact_name, contact_phone, contact_email, payment_terms_days, status (active/blocked),
-        status_reason. Bank details need request_bank_change instead."""
-        return await ask(ctx, "update_supplier", {"supplier_id": supplier_id, "changes": changes}, reason)
-
-    @server.tool()
-    async def request_bank_change(ctx: Context, supplier_id: str, bank_name: str, bank_account_number: str,
-                                  bank_ifsc: str, verification: dict[str, Any], reason: str) -> CallToolResult:
-        """ASK to change a supplier's bank account (Procurement role). A person must first call the supplier
-        back on the phone number ALREADY in the master data. verification: called_by, phone_number (the
-        number on file), called_at (ISO date-time, not in the future), notes. A Manager approves."""
-        return await ask(ctx, "change_supplier_bank_account", {
-            "supplier_id": supplier_id, "bank_name": bank_name, "bank_account_number": bank_account_number,
-            "bank_ifsc": bank_ifsc, "verification": verification}, reason)
+    async def request_supplier_status(ctx: Context, supplier_id: str, new_status: str, status_reason: str,
+                                      reason: str = "") -> CallToolResult:
+        """ASK to block or unblock a supplier (Procurement). new_status: active or blocked; status_reason
+        is required. A blocked supplier's invoices are never approved (ap-policy.pdf §AP-7.8)."""
+        return await ask(ctx, "update_supplier_status", {"supplier_id": supplier_id, "new_status": new_status,
+                                                         "status_reason": status_reason}, reason or status_reason)
 
     @server.tool()
     async def request_new_purchase_order(ctx: Context, supplier_id: str, lines: list[dict[str, Any]], reason: str,
                                          expected_delivery_date: str | None = None,
                                          delivery_location: str | None = None,
                                          notes: str | None = None) -> CallToolResult:
-        """ASK to place a purchase order (Procurement role) with an active supplier, at the contract's agreed
-        prices only. lines: [{item_code, quantity}] (unit_price is taken from the contract). A Manager approves."""
+        """ASK to place a purchase order (Procurement) with an active supplier, at the contract's agreed
+        prices only. lines: [{item_code, quantity}] (unit_price is taken from the contract)."""
         return await ask(ctx, "create_purchase_order", {
             "supplier_id": supplier_id, "lines": lines, "expected_delivery_date": expected_delivery_date,
             "delivery_location": delivery_location, "notes": notes}, reason)
 
     @server.tool()
-    async def request_cancel_purchase_order(ctx: Context, po_number: str, reason: str) -> CallToolResult:
-        """ASK to cancel an open purchase order on which nothing has been received yet (Procurement role)."""
-        return await ask(ctx, "cancel_purchase_order", {"po_number": po_number, "reason": reason}, reason)
-
-    @server.tool()
-    async def request_close_purchase_order(ctx: Context, po_number: str, reason: str) -> CallToolResult:
-        """ASK to close a part-delivered purchase order whose remaining goods will not come (Procurement role)."""
-        return await ask(ctx, "close_purchase_order", {"po_number": po_number, "reason": reason}, reason)
+    async def request_purchase_order_status(ctx: Context, po_number: str, new_status: str,
+                                            reason: str) -> CallToolResult:
+        """ASK to change an open purchase order's status (Procurement). new_status: cancelled (only while
+        nothing has been received) or closed (part delivered; the rest will not come). Reason required."""
+        return await ask(ctx, "update_purchase_order_status", {"po_number": po_number, "new_status": new_status},
+                         reason)
 
     @server.tool()
     async def request_goods_receipt(ctx: Context, po_number: str, lines: list[dict[str, Any]], reason: str,
                                     received_date: str | None = None, notes: str | None = None) -> CallToolResult:
-        """ASK to record goods received against an open purchase order (Procurement role).
+        """ASK to record goods received against an open purchase order (Procurement).
         lines: [{item_code, quantity_received}]. Never more in total than was ordered."""
         return await ask(ctx, "record_goods_receipt", {"po_number": po_number, "lines": lines,
                                                        "received_date": received_date, "notes": notes},
                          reason)
+
+    @server.tool()
+    async def request_record_invoice(ctx: Context, invoice: dict[str, Any], routing_status: str, reason: str,
+                                     policy_citations: list[str] | None = None, file_name: str | None = None,
+                                     page_count: int | None = None) -> CallToolResult:
+        """ASK to record a supplier invoice (Analyst). It waits for the Manager on the agent page; if
+        proposed as ready_for_approval, the Manager's approval approves it for payment.
+        invoice: supplier_id, invoice_number, invoice_date (YYYY-MM-DD), po_number, supplier_gstin,
+        place_of_supply_state_code, subtotal, cgst_amount, sgst_amount, igst_amount, total_amount, and lines
+        [{line_number, item_code, description, quantity, unit_price, line_total}], amounts as text.
+        routing_status: ready_for_approval, on_hold, exception or duplicate. The system refuses
+        ready_for_approval for a duplicate or a blocked supplier."""
+        return await ask(ctx, "record_invoice", {"invoice": invoice, "routing_status": routing_status,
+                                                 "file_name": file_name, "page_count": page_count},
+                         reason, policy_citations)
+
+    @server.tool()
+    async def request_invoice_status(ctx: Context, invoice_id: int, new_status: str, reason: str,
+                                     policy_citations: list[str] | None = None) -> CallToolResult:
+        """ASK to move a recorded invoice between ready_for_approval, on_hold, exception and duplicate
+        (Analyst), e.g. once the missing goods arrived. The Manager's approval of a move to
+        ready_for_approval approves the invoice. The reason is required (ap-policy.pdf §AP-10)."""
+        return await ask(ctx, "update_invoice_status", {"invoice_id": invoice_id, "new_status": new_status},
+                         reason, policy_citations)
 
     return server

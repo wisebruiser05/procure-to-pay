@@ -1,13 +1,14 @@
 """run_mcp_server.py - starts the Procure-to-Pay MCP server, over HTTP (default) or stdio (--stdio).
 
-HTTP  (Claude Code, VS Code, our AP agents): http://<host>:8100/mcp. Every caller sends their OWN key
-      in "Authorization: Bearer p2p_..."; the server never adds a key of its own, so a caller without
-      one is refused by the system.
-stdio (Claude Desktop, or a local process): the key comes from PROCURE_TO_PAY_API_KEY.
+HTTP  (Claude Code, VS Code, our AP agents): http://<host>:8100/mcp. Every caller sends the MCP key
+      ("Authorization: Bearer <PROCURE_TO_PAY_MCP_KEY>") and the person it acts for ("X-Acting-As:
+      EMP-102"). The server adds nothing of its own over HTTP, so a caller without the key is refused.
+stdio (Claude Desktop, or a local process): both come from the settings below.
 
 Settings (environment variables):
   PROCURE_TO_PAY_API_URL             where the Procure-to-Pay system answers (default http://localhost:8000)
-  PROCURE_TO_PAY_API_KEY             stdio only: the person's API key
+  PROCURE_TO_PAY_MCP_KEY             stdio only: the MCP server's key (the same one as in .env)
+  PROCURE_TO_PAY_ACTING_AS           stdio only: the person to act for, e.g. EMP-102 (an Analyst)
   PROCURE_TO_PAY_MCP_PORT            HTTP port (default 8100)
   PROCURE_TO_PAY_MCP_ALLOWED_HOSTS   extra Host names allowed to reach the HTTP server, comma separated
 """
@@ -38,7 +39,8 @@ ALWAYS_ALLOWED_HOSTS = ["localhost:*", "127.0.0.1:*", "[::1]:*", "procure-to-pay
 @dataclass(frozen=True)
 class McpServerSettings:
     api_url: str
-    stdio_api_key: str | None
+    stdio_key: str | None
+    stdio_acting_as: str | None
     port: int
     allowed_hosts: list[str]
 
@@ -47,7 +49,8 @@ class McpServerSettings:
         extra_hosts = [host.strip() for host in environment.get("PROCURE_TO_PAY_MCP_ALLOWED_HOSTS", "").split(",")
                        if host.strip()]
         return cls(api_url=environment.get("PROCURE_TO_PAY_API_URL", "http://localhost:8000").rstrip("/"),
-                   stdio_api_key=environment.get("PROCURE_TO_PAY_API_KEY") or None,
+                   stdio_key=environment.get("PROCURE_TO_PAY_MCP_KEY") or None,
+                   stdio_acting_as=environment.get("PROCURE_TO_PAY_ACTING_AS") or None,
                    port=int(environment.get("PROCURE_TO_PAY_MCP_PORT", "8100")),
                    allowed_hosts=ALWAYS_ALLOWED_HOSTS + extra_hosts)
 
@@ -58,7 +61,7 @@ async def health(request: Request) -> JSONResponse:
 
 def build_http_app(settings: McpServerSettings, http_transport: httpx.AsyncBaseTransport | None = None) -> Starlette:
     """The HTTP server: /mcp for MCP clients and /health for Docker. No server-side key over HTTP."""
-    server = build_mcp_server(api_base_url=settings.api_url, stdio_api_key=None, http_transport=http_transport)
+    server = build_mcp_server(api_base_url=settings.api_url, http_transport=http_transport)
     allowed_origins = [f"http://{host}" for host in settings.allowed_hosts]
     app = server.streamable_http_app(
         streamable_http_path="/mcp", stateless_http=True,
@@ -80,10 +83,11 @@ def main(arguments: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per call is noise; the system audits every call
     if chosen.stdio:
-        if not settings.stdio_api_key:
-            logging.warning("PROCURE_TO_PAY_API_KEY is not set: the system will refuse every call. "
-                            "Ask the Admin for a personal API key.")
-        build_mcp_server(api_base_url=settings.api_url, stdio_api_key=settings.stdio_api_key).run("stdio")
+        if not settings.stdio_key or not settings.stdio_acting_as:
+            logging.warning("Set PROCURE_TO_PAY_MCP_KEY and PROCURE_TO_PAY_ACTING_AS (e.g. EMP-102): "
+                            "without them the system refuses every call.")
+        build_mcp_server(api_base_url=settings.api_url, stdio_key=settings.stdio_key,
+                         stdio_acting_as=settings.stdio_acting_as).run("stdio")
         return
     logging.info("Procure-to-Pay MCP server: http://0.0.0.0:%s/mcp, using the system at %s",
                  settings.port, settings.api_url)
